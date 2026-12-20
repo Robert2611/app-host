@@ -35,14 +35,12 @@ Verwaltungstool für selbst gehostete Apps auf einer VM. Es installiert die Apps
 ## 2. Versionen und Updates
 
 - `app-host` erkennt neue Versionen jeder App auf ghcr.io.
-- Es gibt zwei Arten von Versionen:
-  - **Release-Versionen** (z. B. `v1.4.0`), entstehen aus einem GitHub-Release
-  - **Entwicklungsversionen**, die ohne Release entstehen. Nicht jede Änderung bekommt ein Release.
-- Pro App gibt es in der Oberfläche eine **Auswahlliste der verfügbaren Versionen** (Releases und Entwicklungsversionen) und einen Knopf zum Installieren:
+- Jede Version einer App ist ein **GitHub-Release** (z. B. `v1.4.0`). Es gibt keine getrennten Entwicklungsversionen: Jede neue Version wird als Release veröffentlicht.
+- Pro App gibt es in der Oberfläche eine **Auswahlliste der verfügbaren Versionen** und einen Knopf zum Installieren:
   - Der Normalfall ist ein Klick: auf die neueste Version aktualisieren, wenn eine neuere da ist.
-  - Daneben lässt sich jede andere verfügbare Version auswählen und installieren, auch eine ältere oder eine Entwicklungsversion.
-- Die installierte Version und ob sie ein Release oder eine Entwicklungsversion ist, sind jederzeit sichtbar.
-- Pro App einstellbar: neue Release-Versionen **automatisch einspielen** oder **nur anzeigen**. Entwicklungsversionen werden nie automatisch eingespielt.
+  - Daneben lässt sich jede andere verfügbare Version auswählen und installieren, auch eine ältere.
+- Die installierte Version ist jederzeit sichtbar.
+- Pro App einstellbar: neue Versionen **automatisch einspielen** oder **nur anzeigen**.
 - **Vor jedem Update wird die Datenbank gesichert** (siehe Sicherung), auch beim Wechsel auf eine ältere Version.
 - Wird eine **ältere Version** gewählt, weist `app-host` darauf hin, dass die ältere Version mit den Daten einer neueren Version eventuell nicht zurechtkommt.
 - Nach dem Start prüft `app-host` den Health-Check und zeigt an, ob das Update geklappt hat. Ein **automatisches Zurückrollen gibt es nicht**: Klappt eine Version nicht, wird eine andere Version installiert oder eine korrigierte veröffentlicht.
@@ -77,7 +75,7 @@ Zwei Fälle:
 Anforderungen:
 
 - **Versionen passen zusammen:** Eine Sicherung wird mit der App-Version zurückgespielt, zu der sie gehört, oder mit einer neueren. Jede neuere Version einer App muss die Datenbank älterer Versionen übernehmen können (Anforderung an die Apps). Eine ältere Version mit einer neueren Datenbank wird nicht unterstützt.
-- **Images bleiben verfügbar:** Release-Images auf ghcr.io werden nie gelöscht, damit es zu jeder Sicherung eine passende Version gibt. Für Entwicklungsversionen siehe offene Punkte.
+- **Images bleiben verfügbar:** Images auf ghcr.io werden nie gelöscht, damit es zu jeder Sicherung eine passende Version gibt.
 - **Konfiguration mitsichern:** Neben den Datenbanken sichert `app-host` seine eigene Konfiguration aufs NAS: welche Apps installiert sind, in welcher Version, mit welchen Einstellungen (Port, automatisches Update usw.). Damit lässt sich nach einem Neuaufbau der alte Stand herstellen, ohne sich an die Einstellungen erinnern zu müssen.
 - **Zugangsdaten** (NAS, ghcr.io, Passwörter) liegen nicht im Klartext auf dem NAS. Sie müssen beim Neuaufbau zur Hand sein (z. B. im Passwort-Manager); die Installationsanleitung weist darauf hin.
 - **Vor dem Zurückspielen** wird die aktuelle Datenbank der App beiseitegelegt, nicht überschrieben.
@@ -107,9 +105,7 @@ Anforderungen:
 
 # Offene Punkte
 
-- **Entwicklungsversionen:** Wie entstehen sie? Zum Beispiel automatisch bei jedem Push auf `main` der App, oder von Hand angestoßen wie der `dev`-Build bei BarBot4. Wie viele bleiben in der Auswahl sichtbar?
 - **Port von `app-host`:** Vorschlag 8090.
 - **Ausfall von `app-host`:** Wie fällt er auf, solange es keine Benachrichtigungen gibt?
 - **Höchstwartezeit der Sicherung:** 4 Stunden bestätigen.
 - **Wiederherstellen in der Oberfläche oder von Hand?** Vorschlag: geführt in `app-host` (Sicherung wählen, passende Version wird installiert, Datenbank wird eingespielt), weil der Ablauf selten ist und von Hand leicht ein Schritt vergessen wird. Nach einem Neuaufbau erkennt `app-host` die Sicherungen auf dem NAS und bietet an, die Apps im alten Stand wiederherzustellen.
-- **Sicherungen von Entwicklungsversionen:** Werden alte Entwicklungs-Images aufgeräumt, fehlt zu deren Sicherungen die genaue Version. Dann muss die nächste neuere Version die Datenbank übernehmen. Entwicklungs-Images nie löschen, oder das so akzeptieren?
