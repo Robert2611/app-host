@@ -78,8 +78,8 @@ Anforderungen:
 - **Images bleiben verfügbar:** Images auf ghcr.io werden nie gelöscht, damit es zu jeder Sicherung eine passende Version gibt.
 - **Konfiguration mitsichern:** Neben den Datenbanken sichert `app-host` seine eigene Konfiguration aufs NAS: welche Apps installiert sind, in welcher Version, mit welchen Einstellungen (Port, automatisches Update usw.). Damit lässt sich nach einem Neuaufbau der alte Stand herstellen, ohne sich an die Einstellungen erinnern zu müssen.
 - **Zugangsdaten** (NAS, ghcr.io, Passwörter) liegen nicht im Klartext auf dem NAS. Sie müssen beim Neuaufbau zur Hand sein (z. B. im Passwort-Manager); die Installationsanleitung weist darauf hin.
-- **Vor dem Zurückspielen** wird die aktuelle Datenbank der App beiseitegelegt, nicht überschrieben.
-- Der Ablauf für beide Fälle ist **dokumentiert** und wurde mindestens einmal auf einer frischen VM durchgespielt.
+- Wiederherstellen ist **keine Funktion der Oberfläche**, sondern eine **Anleitung** zum Abarbeiten von Hand, Schritt für Schritt für beide Fälle: welche Sicherung, welche App-Version dazu installieren, wie die Datenbank eingespielt wird. Die aktuelle Datenbank wird dabei beiseitegelegt, nicht überschrieben.
+- Die Anleitung wurde mindestens einmal auf einer frischen VM durchgespielt.
 
 ## 5. Übersicht und Fehler
 
@@ -99,7 +99,6 @@ Anforderungen:
 
 - Umstellung der Finanzprognose auf `app-host`
 - Benachrichtigungen außerhalb der Oberfläche (E-Mail, Push)
-- Zurückspielen einer Sicherung per Knopf
 
 ---
 
@@ -108,4 +107,3 @@ Anforderungen:
 - **Port von `app-host`:** Vorschlag 8090.
 - **Ausfall von `app-host`:** Wie fällt er auf, solange es keine Benachrichtigungen gibt?
 - **Höchstwartezeit der Sicherung:** 4 Stunden bestätigen.
-- **Wiederherstellen in der Oberfläche oder von Hand?** Vorschlag: geführt in `app-host` (Sicherung wählen, passende Version wird installiert, Datenbank wird eingespielt), weil der Ablauf selten ist und von Hand leicht ein Schritt vergessen wird. Nach einem Neuaufbau erkennt `app-host` die Sicherungen auf dem NAS und bietet an, die Apps im alten Stand wiederherzustellen.
