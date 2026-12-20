@@ -49,7 +49,7 @@ Verwaltungstool für selbst gehostete Apps auf einer VM. Es installiert die Apps
 ## 3. Sicherung
 
 - Gesichert wird die SQLite-Datenbank jeder App, als **saubere Kopie auch während die App läuft**, mit Integritätsprüfung.
-- **Zeitpunkt:** sobald seit **einer Stunde keine Änderung** mehr gekommen ist und es seit der letzten Sicherung Änderungen gibt. Kommen ununterbrochen Änderungen, wird spätestens einige Stunden nach der ersten ungesicherten Änderung gesichert (Vorschlag: 4 Stunden).
+- **Zeitpunkt:** sobald seit **einer Stunde keine Änderung** mehr gekommen ist und es seit der letzten Sicherung Änderungen gibt. Kommen ununterbrochen Änderungen, wird spätestens **4 Stunden** nach der ersten ungesicherten Änderung gesichert.
 - Nach einem Neustart der VM, von `app-host` oder einer App gilt dieselbe Regel ab der letzten Änderung weiter.
 - Zusätzlich vor jedem Update und per Knopf in der Oberfläche.
 - Hat die App einen Export-Befehl, wird bei jeder Sicherung zusätzlich die lesbare JSON-Datei abgelegt.
@@ -99,7 +99,7 @@ Anforderungen:
 - **Verbindung über eine Statusdatei:** `app-host` schreibt pro App regelmäßig (z. B. jede Minute) eine Statusdatei in einen Ordner, der in den Container der App eingebunden ist; die App liest sie nur. Die Datei enthält einen Zeitstempel. Fehlt die Datei oder ist der Zeitstempel zu alt (z. B. älter als 10 Minuten), zeigt die App „`app-host` nicht erreichbar“.
   - Vorteil gegenüber einer Netzwerkverbindung zwischen App und `app-host`: Die App braucht keinen Zugang zu `app-host`, keine Zugangsdaten und keine Netzwerk-Einstellungen. Gerade ein Ausfall von `app-host` fällt so zuverlässig auf, weil der Zeitstempel dann nicht mehr erneuert wird.
   - Die Apps schreiben nichts in diesen Ordner; Aktionen (Update, Sicherung per Knopf) gibt es nur in der Oberfläche von `app-host`.
-- Das Format der Statusdatei ist für alle Apps gleich und gehört zur Schnittstelle zwischen `app-host` und den Apps, ebenso wie die Beschreibungsdatei.
+- Das Format der Statusdatei ist für alle Apps gleich und gehört zur Schnittstelle zwischen `app-host` und den Apps (siehe Abschnitt 7).
 
 ## 6. Installation und Update von `app-host` selbst
 
@@ -107,15 +107,31 @@ Anforderungen:
 - Das Skript kann erneut ausgeführt werden, um Einstellungen zu ändern.
 - `app-host` aktualisiert sich selbst aus seinen GitHub-Releases, auch per Knopf in der Oberfläche. Vor dem Neustart wird geprüft, ob die neue Version startet.
 
+## 7. Schnittstelle zu den Apps und gemeinsames Paket
+
+### Formate als Vertrag
+
+- Die **Beschreibungsdatei** und die **Statusdatei** sind die Schnittstelle zwischen `app-host` und den Apps. Ihre Formate sind in diesem Repository beschrieben und für alle Apps gleich.
+- Jedes Format trägt eine **Versionsnummer**. Eine App kann sich an die Formate halten, egal in welcher Sprache sie geschrieben ist.
+- `app-host` und die Apps werden unabhängig voneinander aktualisiert. Ändert sich das Format der Statusdatei, schreibt `app-host` das bisherige Format weiter mit, bis alle Apps umgestellt sind. Eine noch nicht aktualisierte App darf nie fälschlich „`app-host` nicht erreichbar“ anzeigen.
+- `app-host` lehnt eine App mit einer ungültigen Beschreibungsdatei oder einer Formatversion, die es nicht kennt, verständlich ab.
+
+### Gemeinsames Paket für die Apps
+
+Code, den mehrere Apps brauchen, liegt als **Python-Paket** in diesem Repository. Es ist eine fertige Umsetzung der Formate; Apps, die es nicht nutzen können, halten sich direkt an die Formate. Das Paket enthält:
+
+- **Statusdatei lesen:** einlesen, Alter des Zeitstempels prüfen und daraus den Zustand für die Anzeige machen (alles in Ordnung, Sicherung fehlgeschlagen, NAS nicht eingebunden, neuere Version verfügbar, `app-host` nicht erreichbar).
+- **Warnung für die Weboberfläche:** ein fertiger Baustein (kleine JavaScript-Komponente) mit dem Hinweis und dem Link zu `app-host`, damit die Anzeige in allen Apps gleich aussieht und gleich formuliert ist. Er lässt sich auch in Apps ohne Python-Backend einbinden.
+- **Prüfwerkzeug für die Beschreibungsdatei:** ein Befehl, den die CI einer App aufruft, damit eine ungültige Beschreibungsdatei vor dem Release auffällt und nicht erst beim Installieren auf der VM.
+
+Verteilung:
+
+- Das Paket wird bei jedem Release von `app-host` als **Wheel** an das GitHub-Release angehängt. Kein PyPI.
+- Eine App bindet es in einer **festen Version** direkt aus dem GitHub-Release ein und aktualisiert es bewusst.
+
 ---
 
 # Spätere Erweiterungen
 
 - Umstellung der Finanzprognose auf `app-host`
 - Benachrichtigungen außerhalb der Oberfläche (E-Mail, Push)
-
----
-
-# Offene Punkte
-
-- **Höchstwartezeit der Sicherung:** 4 Stunden bestätigen.
