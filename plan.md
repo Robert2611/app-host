@@ -1,0 +1,111 @@
+# app-host: Umsetzungsplan
+
+Reihenfolge der Umsetzung von [`specification.md`](specification.md) nach [`architecture.md`](architecture.md).
+
+Jeder Schritt endet mit grünen Tests in der CI und lässt sich einzeln prüfen. Ein Schritt gilt als erledigt, wenn sein „Fertig, wenn“ erfüllt ist. Erledigte Schritte werden hier abgehakt.
+
+Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parallel dagegen gebaut werden kann.
+
+---
+
+## 1. Gerüst
+
+- [ ] `pyproject.toml` für `app-host` (`src/app_host`) und `client/pyproject.toml` für `app-host-client`, Version aus git (setuptools-scm)
+- [ ] CI: pytest auf Python 3.11 und 3.13, beide Wheels bauen
+- [ ] `CLAUDE.md` mit Aufbau, Konventionen (Code englisch, Oberfläche deutsch, Conventional Commits) und Verweis auf diesen Plan
+
+**Fertig, wenn:** die CI auf einem leeren Test grün ist und beide Wheels baut.
+
+## 2. Schnittstelle zu den Apps
+
+- [ ] `schemas/app.schema.json` und `schemas/status.schema.json` (`format_version: 1`)
+- [ ] Pydantic-Modelle im Dienst, passend zu den Schemas
+- [ ] `app_host_client.validate` mit dem Befehl `app-host-validate <app.yaml>`: verständliche Meldung mit Feld und Grund
+- [ ] `app_host_client.status`: Statusdatei lesen, Alter prüfen, Zustand für die Anzeige (ok, Sicherung fehlgeschlagen, NAS nicht eingebunden, neuere Version, `app-host` nicht erreichbar)
+- [ ] Tests mit gültigen und ungültigen Beispielen, auch den Beispielen aus `architecture.md`
+
+**Fertig, wenn:** eine App das Client-Wheel installieren, ihre `app.yaml` in der CI prüfen und eine Statusdatei auswerten kann.
+
+## 3. Konfiguration und Zustand
+
+- [ ] `config.json`, `state.json`, `secrets.env` laden und speichern
+- [ ] Schreiben immer über temporäre Datei und Umbenennen
+- [ ] Zugangsdaten nie in `config.json`
+
+**Fertig, wenn:** Tests zeigen, dass ein Abbruch beim Schreiben die alte Datei unversehrt lässt.
+
+## 4. Docker und Registry
+
+- [ ] `docker.py`: pull, Dateien aus dem Image entnehmen, `compose up`, exec, Status. Befehle nur als Argumentliste
+- [ ] `registry.py`: Tags von ghcr.io (nur `v<x.y.z>`, absteigend), Releases von GitHub
+- [ ] Fälschungen beider Schnittstellen für die Unit-Tests
+- [ ] `tests/test-app`: winzige App mit SQLite, Health-Check, Export-Befehl, `app.yaml` und `compose.yml`
+
+**Fertig, wenn:** ein Integrationstest in der CI die Test-App mit echtem Docker startet und ihren Health-Check erreicht.
+
+## 5. App aufnehmen
+
+- [ ] Ablauf „App aufnehmen“ aus `architecture.md`: Image ziehen, `app.yaml` und `compose.yml` entnehmen und prüfen, Einstellungen in `.env`, Ordner mit den richtigen Rechten, starten, Health-Check
+- [ ] Ungültige Beschreibungsdatei oder unbekannte `format_version` wird abgelehnt
+
+**Fertig, wenn:** der Integrationstest die Test-App über `app-host` aufnimmt und sie läuft.
+
+## 6. Sicherung
+
+- [ ] Änderungen erkennen (Änderungszeit und Größe von `<db>` und `<db>-wal`)
+- [ ] Regeln `on_change`, `daily`, `manual`; Überschreibung aus `config.json`; mit simulierter Uhr getestet, auch über einen Neustart hinweg
+- [ ] Kopie mit der Online-Backup-API, `integrity_check`, SHA-256, keine Ablage bei gleicher Prüfsumme
+- [ ] Marker-Datei, temporäre Datei und Umbenennen, `backups.log`, nie löschen
+- [ ] Export-Befehl, falls vorhanden
+- [ ] Erneuter Versuch nach Fehlern, Fehler im Zustand
+- [ ] Sicherung prüfen, ohne etwas zu verändern
+- [ ] Vorlage: `app/backup.py` und `app/backup_verify.py` der Finanzprognose
+
+**Fertig, wenn:** der Integrationstest in die laufende Test-App schreibt, die Sicherung nach der Regel entsteht und die Prüfung sie als gültig meldet. Ein fehlender Marker erzeugt einen Fehler und keine Datei.
+
+## 7. Updates
+
+- [ ] Liste der verfügbaren Versionen pro App
+- [ ] Ablauf „Update“: Sperre, Sicherung (Abbruch bei Fehler), pull, prüfen, neue Einstellungen abfragen, starten, Health-Check, `last-update.log`
+- [ ] Hinweis bei älterer Version
+- [ ] Automatisches Update alle 6 Stunden, pro App einstellbar
+
+**Fertig, wenn:** der Integrationstest die Test-App von einer ersten auf eine zweite Version aktualisiert, die Sicherung davor im NAS-Ordner liegt und das Protokoll das Ergebnis zeigt.
+
+## 8. Statusdatei und Warnung
+
+- [ ] Planer: jede Minute `status/status.json` pro App
+- [ ] `warning.js` im Client-Wheel, mit Beispielseite
+- [ ] Ältere Formatversionen weiter schreiben (Mechanismus vorhanden, auch wenn es nur Version 1 gibt)
+
+**Fertig, wenn:** die Test-App die Statusdatei liest und die Warnung anzeigt, sobald `app-host` gestoppt ist und der Zeitstempel veraltet.
+
+## 9. Oberfläche
+
+- [ ] Basic Auth mit Passwort-Hash, Prüfung des `Origin`-Headers bei ändernden Anfragen
+- [ ] Übersicht: läuft, Version, neuere Version, letzte Sicherung, letzter Fehler; Fehler deutlich sichtbar
+- [ ] Pro App: Auswahlliste der Versionen mit Installieren-Knopf, automatisches Update ein/aus, Sicherungsregel (Standard der App oder eigene), Sichern per Knopf, Sicherungen prüfen, Protokoll des letzten Updates
+- [ ] App aufnehmen mit Abfrage der Einstellungen
+- [ ] Fortschritt langer Aktionen
+- [ ] Werte nur als Text ausgeben, nie als HTML
+
+**Fertig, wenn:** alle Funktionen aus Spezifikation §1–§5 in der Oberfläche bedienbar sind, durch Browser-Tests abgedeckt.
+
+## 10. Installation, Selbst-Update und Release
+
+- [ ] `deploy/install.sh`: Docker, Benutzer `app-host`, venv, ghcr-Login, NAS in `/etc/fstab` mit Marker, Zugangsdaten, Port, systemd-Dienst. Erneut ausführbar
+- [ ] `deploy/app-host.service` mit `Restart=always`
+- [ ] Selbst-Update: Wheel installieren, `--check-start`, Neustart über systemd, sonst vorheriges Wheel
+- [ ] Release-Workflow: Tag `v<x.y.z>` hängt beide Wheels und `install.sh` an das Release
+
+**Fertig, wenn:** auf einer frischen Debian-VM `install.sh` aus dem Release `app-host` einrichtet, die Oberfläche auf Port 8090 erreichbar ist und ein Selbst-Update auf ein zweites Release klappt.
+
+**Ab hier ist `app-host` nutzbar.**
+
+## 11. Konfiguration sichern und Wiederherstellen
+
+- [ ] Tägliche Sicherung von `config.json` aufs NAS, wenn sie sich geändert hat
+- [ ] `docs/restore.md`: Schritt-für-Schritt-Anleitung für Neuaufbau und kaputte Datenbank; aktuelle Datenbank wird beiseitegelegt
+- [ ] Anleitung einmal auf einer frischen VM durchgespielt (von Hand)
+
+**Fertig, wenn:** die Brau-App nach der Anleitung auf einer frischen VM mit ihren Daten vom NAS wieder läuft.
