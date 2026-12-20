@@ -12,6 +12,7 @@ Verwaltungstool für selbst gehostete Apps auf einer VM. Es installiert die Apps
 - Die Apps laufen als **Docker-Container** auf derselben VM; `app-host` steuert sie
 - Kein Reverse-Proxy: Die Oberfläche wird direkt über IP und Port der VM aufgerufen, Standard-Port **8090**. Sie ist nur im Heimnetz erreichbar und nicht aus dem Internet.
 - Updates werden **gezogen, nicht geschoben**: `app-host` holt neue Versionen selbst ab, niemand greift von außen auf die VM zu
+- **Sprache:** Code, Kommentare, Datei-, Feld- und Befehlsnamen sind englisch, auch in der Beschreibungsdatei und der Statusdatei. Nur die Oberfläche (Texte, die der Nutzer sieht) ist deutsch.
 - Die erste App ist die Brau-App. Weitere Apps kommen voraussichtlich dazu; die Finanzprognose soll später umgestellt werden.
 
 ---
@@ -27,6 +28,7 @@ Verwaltungstool für selbst gehostete Apps auf einer VM. Es installiert die Apps
   - Datenbankdatei (SQLite)
   - Health-Check
   - optional ein Befehl, der die Daten als lesbare JSON-Datei ausgibt
+  - optional die Regel für die Sicherung (siehe Sicherung)
 - Bei der Aufnahme fragt `app-host` die Einstellungen der App ab (z. B. Port, Zugangsdaten der App) und startet sie.
 - Jede App bekommt einen eigenen Datenordner auf der VM. Die Daten liegen außerhalb des Containers und überstehen Updates.
 - Die Apps dürfen sich nicht gegenseitig stören: eigener Container, eigene Daten, eigener Port.
@@ -49,9 +51,21 @@ Verwaltungstool für selbst gehostete Apps auf einer VM. Es installiert die Apps
 ## 3. Sicherung
 
 - Gesichert wird die SQLite-Datenbank jeder App, als **saubere Kopie auch während die App läuft**, mit Integritätsprüfung.
-- **Zeitpunkt:** sobald seit **einer Stunde keine Änderung** mehr gekommen ist und es seit der letzten Sicherung Änderungen gibt. Kommen ununterbrochen Änderungen, wird spätestens **4 Stunden** nach der ersten ungesicherten Änderung gesichert.
+- **Zeitpunkt:** Jede App hat eine Regel für die geplante Sicherung. Es gibt drei Arten:
+  - `on_change` (Standard): sobald seit einer Ruhezeit keine Änderung mehr gekommen ist und es seit der letzten Sicherung Änderungen gibt. Kommen ununterbrochen Änderungen, wird spätestens nach einer Höchstzeit ab der ersten ungesicherten Änderung gesichert. Standardwerte: **1 Stunde** Ruhe, spätestens **4 Stunden**. Passt für Apps, in denen ab und zu etwas eingetragen wird.
+  - `daily`: einmal am Tag zu einer festen Uhrzeit, nur wenn sich seit der letzten Sicherung etwas geändert hat. Passt für Apps, die oft oder ständig schreiben.
+  - `manual`: keine geplante Sicherung.
+- **Wo die Regel steht:** Die Beschreibungsdatei der App legt den Standard fest, zum Beispiel:
+  ```yaml
+  backup:
+    schedule: on_change
+    quiet: 1h
+    max_delay: 4h
+  ```
+  Fehlt der Eintrag, gilt `on_change` mit 1 Stunde / 4 Stunden. In der Oberfläche von `app-host` lässt sich die Regel pro App überschreiben, ohne ein neues Release der App. Die Übersicht zeigt, ob der Standard der App oder eine eigene Einstellung gilt. Die Überschreibung gehört zur Konfiguration von `app-host` und wird mitgesichert.
+- Weitere Arten (z. B. stündlich, wöchentlich) können später dazukommen; das Format der Beschreibungsdatei hat dafür eine Versionsnummer.
 - Nach einem Neustart der VM, von `app-host` oder einer App gilt dieselbe Regel ab der letzten Änderung weiter.
-- Zusätzlich vor jedem Update und per Knopf in der Oberfläche.
+- **Unabhängig von der Regel** wird immer vor jedem Update gesichert, und jede App lässt sich per Knopf in der Oberfläche sichern.
 - Hat die App einen Export-Befehl, wird bei jeder Sicherung zusätzlich die lesbare JSON-Datei abgelegt.
 - **Ziel:** eine gemeinsame NAS-Freigabe für alle Apps, **jede App in einem eigenen Ordner**.
 - Wie bei der Finanzprognose:
