@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "app-host-client"
+# same version as app-host: both come from the same git tag
+dynamic = ["version"]
+description = "Shared code for apps managed by app-host: status file, warning component, app.yaml validator"
+authors = [{ name = "Robert2611" }]
+requires-python = ">=3.13"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app_host_client", "app_host_client.*"]
+
+[tool.setuptools_scm]
+root = ".."

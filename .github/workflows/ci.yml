@@ -1,0 +1,41 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python tests
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        # setuptools-scm needs the tags to compute the version
+        fetch-depth: 0
+    - uses: actions/setup-python@v6
+      with:
+        # the Python of Debian 13
+        python-version: '3.13'
+        cache: pip
+        cache-dependency-path: |
+          pyproject.toml
+          client/pyproject.toml
+    - name: Install packages
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]" -e client
+    - name: Run tests
+      run: python -m pytest -q
+    - name: Build wheels
+      run: |
+        python -m build --wheel --outdir dist .
+        python -m build --wheel --outdir dist client
+    - uses: actions/upload-artifact@v4
+      with:
+        name: wheels
+        path: dist/*.whl
