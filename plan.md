@@ -11,7 +11,7 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 ## 1. Gerüst
 
 - [ ] `pyproject.toml` für `app-host` (`src/app_host`) und `client/pyproject.toml` für `app-host-client`, Version aus git (setuptools-scm)
-- [ ] CI: pytest auf Python 3.11 und 3.13, beide Wheels bauen
+- [ ] CI: pytest auf Python 3.13, beide Wheels bauen
 - [ ] `CLAUDE.md` mit Aufbau, Konventionen (Code englisch, Oberfläche deutsch, Conventional Commits) und Verweis auf diesen Plan
 
 **Fertig, wenn:** die CI auf einem leeren Test grün ist und beide Wheels baut.

@@ -6,7 +6,7 @@ Wie `app-host` die Anforderungen aus [`specification.md`](specification.md) umse
 
 # Technik
 
-- **Python 3.11+** (Debian 12 bringt 3.11 mit, Debian 13 bringt 3.13). CI testet beide Versionen.
+- **Python 3.13**, das Python von Debian 13. Auch das gemeinsame Paket setzt 3.13 voraus; Apps, die es nutzen, bauen ihr Image mit Python 3.13 oder neuer.
 - **Backend:** FastAPI mit uvicorn. Pydantic beschreibt Konfiguration, Beschreibungsdatei und Statusdatei.
 - **Frontend:** statisches HTML und JavaScript ohne Framework und ohne Build-Schritt, wie bei der Finanzprognose. Das Backend liefert es mit aus.
 - **Sprache:** Code, Kommentare, Datei-, Feld- und Befehlsnamen sind englisch. Nur die Texte der Oberfläche sind deutsch.

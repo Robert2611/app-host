@@ -8,7 +8,7 @@ Verwaltungstool für selbst gehostete Apps auf einer VM. Es installiert die Apps
 
 - Einzelnutzer, keine Benutzerverwaltung
 - Zugang mit Benutzername und Passwort (HTTP Basic Auth)
-- Läuft auf einer **Debian-VM** (Debian 12/13) auf Proxmox, **direkt als systemd-Dienst** und nicht als Container
+- Läuft auf einer **Debian-VM** (Debian 13) auf Proxmox, **direkt als systemd-Dienst** und nicht als Container
 - Die Apps laufen als **Docker-Container** auf derselben VM; `app-host` steuert sie
 - Kein Reverse-Proxy: Die Oberfläche wird direkt über IP und Port der VM aufgerufen, Standard-Port **8090**. Sie ist nur im Heimnetz erreichbar und nicht aus dem Internet.
 - Updates werden **gezogen, nicht geschoben**: `app-host` holt neue Versionen selbst ab, niemand greift von außen auf die VM zu
