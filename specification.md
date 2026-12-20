@@ -10,7 +10,7 @@ Verwaltungstool für selbst gehostete Apps auf einer VM. Es installiert die Apps
 - Zugang mit Benutzername und Passwort (HTTP Basic Auth)
 - Läuft auf einer **Debian-VM** (Debian 12/13) auf Proxmox, **direkt als systemd-Dienst** und nicht als Container
 - Die Apps laufen als **Docker-Container** auf derselben VM; `app-host` steuert sie
-- Kein Reverse-Proxy: Die Oberfläche wird direkt über IP und Port der VM aufgerufen. Sie ist nur im Heimnetz erreichbar und nicht aus dem Internet.
+- Kein Reverse-Proxy: Die Oberfläche wird direkt über IP und Port der VM aufgerufen, Standard-Port **8090**. Sie ist nur im Heimnetz erreichbar und nicht aus dem Internet.
 - Updates werden **gezogen, nicht geschoben**: `app-host` holt neue Versionen selbst ab, niemand greift von außen auf die VM zu
 - Die erste App ist die Brau-App. Weitere Apps kommen voraussichtlich dazu; die Finanzprognose soll später umgestellt werden.
 
@@ -85,7 +85,21 @@ Anforderungen:
 
 - Eine Übersicht zeigt für jede App: läuft sie, installierte Version, verfügbare neuere Version, letzte Sicherung, letzter Fehler.
 - Fehler (fehlgeschlagene Sicherung, NAS nicht eingebunden, Update nicht gesund, neue Versionen nicht abrufbar) werden **deutlich** angezeigt, nicht nur in einem Protokoll.
-- Fällt `app-host` selbst aus, gibt es weder Updates noch Sicherungen. Das muss auffallen (wie genau, siehe offene Punkte).
+- Fällt `app-host` selbst aus, gibt es weder Updates noch Sicherungen. Das muss auffallen.
+
+### Anzeige in den Apps
+
+- **In jeder App**, die gerade offen ist, ist sichtbar, ob `app-host` läuft und ob mit Sicherung und Updates alles in Ordnung ist. Man muss dafür nicht die Oberfläche von `app-host` öffnen.
+- Die App zeigt mindestens:
+  - eine deutliche Warnung, wenn `app-host` nicht läuft oder sich seit einiger Zeit nicht gemeldet hat
+  - eine deutliche Warnung, wenn die letzte Sicherung dieser App fehlgeschlagen ist oder das NAS nicht eingebunden ist
+  - wann diese App zuletzt gesichert wurde
+  - ob eine neuere Version dieser App verfügbar ist
+  - einen Link zur Oberfläche von `app-host`
+- **Verbindung über eine Statusdatei:** `app-host` schreibt pro App regelmäßig (z. B. jede Minute) eine Statusdatei in einen Ordner, der in den Container der App eingebunden ist; die App liest sie nur. Die Datei enthält einen Zeitstempel. Fehlt die Datei oder ist der Zeitstempel zu alt (z. B. älter als 10 Minuten), zeigt die App „`app-host` nicht erreichbar“.
+  - Vorteil gegenüber einer Netzwerkverbindung zwischen App und `app-host`: Die App braucht keinen Zugang zu `app-host`, keine Zugangsdaten und keine Netzwerk-Einstellungen. Gerade ein Ausfall von `app-host` fällt so zuverlässig auf, weil der Zeitstempel dann nicht mehr erneuert wird.
+  - Die Apps schreiben nichts in diesen Ordner; Aktionen (Update, Sicherung per Knopf) gibt es nur in der Oberfläche von `app-host`.
+- Das Format der Statusdatei ist für alle Apps gleich und gehört zur Schnittstelle zwischen `app-host` und den Apps, ebenso wie die Beschreibungsdatei.
 
 ## 6. Installation und Update von `app-host` selbst
 
@@ -104,6 +118,4 @@ Anforderungen:
 
 # Offene Punkte
 
-- **Port von `app-host`:** Vorschlag 8090.
-- **Ausfall von `app-host`:** Wie fällt er auf, solange es keine Benachrichtigungen gibt?
 - **Höchstwartezeit der Sicherung:** 4 Stunden bestätigen.
