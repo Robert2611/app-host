@@ -1,0 +1,255 @@
+# app-host: Architektur
+
+Wie `app-host` die Anforderungen aus [`specification.md`](specification.md) umsetzt.
+
+---
+
+# Technik
+
+- **Python 3.11+** (Debian 12 bringt 3.11 mit, Debian 13 bringt 3.13). CI testet beide Versionen.
+- **Backend:** FastAPI mit uvicorn. Pydantic beschreibt Konfiguration, Beschreibungsdatei und Statusdatei.
+- **Frontend:** statisches HTML und JavaScript ohne Framework und ohne Build-Schritt, wie bei der Finanzprognose. Das Backend liefert es mit aus.
+- **Sprache:** Code, Kommentare, Datei-, Feld- und Befehlsnamen sind englisch. Nur die Texte der Oberfläche sind deutsch.
+- **Docker:** Die Container steuert `app-host` über die CLI `docker compose`, nicht über ein SDK. Jeder Schritt lässt sich bei der Fehlersuche genauso von Hand ausführen.
+- **Versionen:** Die verfügbaren Versionen liest `app-host` über die Registry-API von ghcr.io (`/v2/<image>/tags/list`). Berücksichtigt werden nur Tags der Form `v<x.y.z>`, absteigend sortiert. Den ghcr-Token braucht es dafür ohnehin.
+
+---
+
+# Prozess
+
+- **Ein** systemd-Dienst `app-host.service` mit `Restart=always`.
+- Er läuft als eigener Benutzer `app-host` in der Gruppe `docker`. Die Gruppe `docker` kommt Root-Rechten gleich. Bei einem Werkzeug, das Container steuert, ist das unvermeidbar. Deshalb ist die Oberfläche nur im Heimnetz erreichbar und geschützt.
+- **Planer im Prozess:** Eine asyncio-Schleife prüft jede Minute, was ansteht:
+  - Statusdateien aller Apps schreiben
+  - Änderungen an den Datenbanken erkennen
+  - fällige Sicherungen ausführen, fehlgeschlagene erneut versuchen
+  - alle 6 Stunden nach neuen Versionen suchen und, wo eingestellt, automatisch aktualisieren
+  - einmal am Tag die eigene Konfiguration sichern, wenn sie sich geändert hat
+
+  Es gibt keine eigenen systemd-Timer. So liegt der ganze Zustand in einem Prozess.
+- **Eine Aktion pro App gleichzeitig:** Eine Sperre pro App verhindert, dass etwa Sicherung und Update derselben App gleichzeitig laufen. Verschiedene Apps blockieren sich nicht gegenseitig.
+- Lange Aktionen (Update, Sicherung) laufen im Hintergrund. Die Oberfläche fragt ihren Fortschritt ab.
+
+---
+
+# Verzeichnisse auf der VM
+
+```
+/opt/app-host/
+  venv/                             Programm, installiert aus dem Wheel des Release
+  wheels/                           aktuelles und vorheriges Wheel (für das Selbst-Update)
+/etc/app-host/
+  secrets.env                       Passwort-Hash, ghcr-Token, NAS-Zugang (root:app-host, 0640)
+/var/lib/app-host/
+  config.json                       Apps, Versionen, Einstellungen, Überschreibungen der Sicherungsregel
+  state.json                        Laufzeitzustand (siehe unten)
+  apps/<app>/
+    app.yaml                        Beschreibungsdatei der installierten Version
+    compose.yml                     aus dem Image der App entnommen
+    .env                            Einstellungen der App (Port, Zugangsdaten der App)
+    data/                           Datenordner, im Container eingebunden
+    status/status.json              Statusdatei, im Container nur lesend eingebunden
+    last-update.log                 Ausgabe des letzten Updates
+/mnt/app-backup/                    NAS-Freigabe (CIFS, eingebunden über /etc/fstab)
+  .nas-marker
+  <app>/
+    <timestamp>_<version>.sqlite3
+    <timestamp>_<version>.json      nur wenn die App einen Export-Befehl hat
+    backups.log                     JSON Lines: Datei, SHA-256, Version, Image-Digest, Zeitpunkt
+  app-host/
+    <timestamp>_config.json
+    backups.log
+```
+
+- `config.json` ist alles, was nach einem Neuaufbau gebraucht wird. Es wird aufs NAS gesichert. Zugangsdaten stehen nicht darin.
+- `secrets.env` wird **nicht** gesichert. Beim Neuaufbau trägt das Installationsskript die Zugangsdaten neu ein (aus dem Passwort-Manager).
+- `.env` einer App enthält die Zugangsdaten der App. Darum sichert `app-host` nur die Einstellungen ohne Zugangsdaten in `config.json`.
+- `state.json` hält pro App die Zeitpunkte der ersten und letzten ungesicherten Änderung, die zuletzt gesehene Änderungszeit und Größe der Datenbankdateien, die Prüfsumme der letzten Sicherung und den letzten Fehler. Damit läuft die Sicherungsregel nach einem Neustart weiter.
+- Alle Dateien schreibt `app-host` unter einem temporären Namen und benennt sie dann um.
+
+---
+
+# Beschreibungsdatei
+
+Liegt im Image der App unter `/app-host/app.yaml`. Beispiel:
+
+```yaml
+format_version: 1
+name: brau-app
+title: Brau-App              # Anzeigename in der Oberfläche
+image: ghcr.io/robert2611/brau-app
+default_port: 8081
+user: "1000:1000"            # UID:GID, mit der der Container läuft
+database: data/brau.sqlite3  # relativ zum Datenordner
+health_check:
+  path: /health
+  timeout: 60s
+export_command: ["python", "-m", "app.export"]   # optional, gibt JSON auf stdout aus
+settings:                    # wird bei der Aufnahme abgefragt und in .env geschrieben
+  - name: BASIC_AUTH_USER
+    label: Benutzername
+  - name: BASIC_AUTH_PASSWORD
+    label: Passwort
+    secret: true
+backup:                      # optional, Standard: on_change, 1h, 4h
+  schedule: on_change
+  quiet: 1h
+  max_delay: 4h
+```
+
+- Das JSON Schema dazu liegt in `schemas/app.schema.json`. Es ist der Vertrag und gilt unabhängig von der Sprache der App.
+- `compose.yml` liegt im Image unter `/app-host/compose.yml`. Es nutzt die Variablen `APP_PORT`, `APP_DATA_DIR`, `APP_STATUS_DIR`, `APP_IMAGE` und `APP_USER`, die `app-host` setzt.
+- `app-host` lehnt eine Beschreibungsdatei mit unbekannter `format_version` oder Fehlern gegen das Schema verständlich ab, mit Feld und Grund.
+
+---
+
+# Abläufe
+
+## App aufnehmen
+
+1. Image und Version auswählen (Standard: neueste).
+2. `docker pull`, dann `app.yaml` und `compose.yml` mit `docker create` und `docker cp` entnehmen und prüfen.
+3. Einstellungen aus `settings` abfragen und in `.env` schreiben. Port und Ordner anlegen.
+4. `docker compose up -d`, Health-Check abwarten.
+5. App in `config.json` eintragen.
+
+## Änderungen erkennen
+
+- Jede Minute vergleicht `app-host` Änderungszeit und Größe von `<db>` und `<db>-wal` mit dem letzten Stand in `state.json`. Reines Lesen ändert beides nicht.
+- Die erste Änderung nach einer Sicherung setzt „erste ungesicherte Änderung“. Jede Änderung setzt „letzte Änderung“.
+- Die App muss dafür nichts tun.
+
+## Sicherung
+
+**Wann** (pro App nach ihrer Regel, Überschreibung aus `config.json` vor Standard aus `app.yaml`):
+- `on_change`: wenn „letzte Änderung“ länger als `quiet` her ist oder „erste ungesicherte Änderung“ länger als `max_delay`.
+- `daily`: zur eingestellten Uhrzeit, wenn es eine ungesicherte Änderung gibt. Nach einem Ausfall zur Uhrzeit wird sie nachgeholt.
+- `manual`: nie geplant.
+- Immer: vor jedem Update und per Knopf.
+
+**Wie:**
+1. Marker-Datei auf dem NAS prüfen. Fehlt sie, Fehler „NAS nicht eingebunden“ und Abbruch.
+2. Kopie mit der Online-Backup-API von SQLite (`sqlite3.Connection.backup`) direkt auf dem Host in eine temporäre lokale Datei. Das ist sicher, während der Container schreibt, weil beide auf derselben lokalen Platte arbeiten.
+3. `PRAGMA integrity_check` auf der Kopie.
+4. SHA-256 der Kopie. Ist sie gleich wie bei der letzten Sicherung, wird nichts abgelegt, und der Zustand gilt als gesichert. Das fängt Schreibzugriffe ohne Datenänderung ab, etwa einen Checkpoint.
+5. Wenn `export_command` gesetzt ist: mit `docker exec` ausführen und die Ausgabe als JSON prüfen.
+6. Dateien unter temporärem Namen aufs NAS schreiben, danach umbenennen. Zum Schluss einen Eintrag in `backups.log` anhängen.
+7. Bei einem Fehler: Fehler in `state.json` und in der Statusdatei, neuer Versuch nach 15 Minuten.
+
+Grundlage ist der erprobte Sicherungscode der Finanzprognose (`app/backup.py`, `app/backup_verify.py`), angepasst an mehrere Apps.
+
+**Prüfen** (Knopf in der Oberfläche): Prüfsumme gegen `backups.log` und `integrity_check` auf einer lokalen Kopie der Sicherung. Weder die Sicherung noch die laufende Datenbank wird verändert.
+
+## Update
+
+1. Sperre der App setzen.
+2. Sichern. Schlägt die Sicherung fehl, bricht das Update ab.
+3. `docker pull` der gewählten Version.
+4. `app.yaml` und `compose.yml` aus dem neuen Image entnehmen und prüfen. Neue Einstellungen in `settings` werden in der Oberfläche abgefragt, bevor es weitergeht.
+5. `docker compose up -d`.
+6. Health-Check abfragen, bis er antwortet oder die Zeitgrenze abläuft.
+7. Ergebnis und gesamte Ausgabe in `last-update.log`, neue Version in `config.json`.
+
+Es gibt kein Zurückrollen. Ist die gewählte Version älter als die installierte, zeigt die Oberfläche vorher einen Hinweis.
+
+## Statusdatei
+
+Jede Minute schreibt `app-host` pro App `status/status.json`:
+
+```json
+{
+  "format_version": 1,
+  "written_at": "2026-12-20T14:03:00Z",
+  "app_host_url": "http://192.168.1.20:8090/apps/brau-app",
+  "backup": {
+    "last_success_at": "2026-12-20T12:41:10Z",
+    "error": null,
+    "nas_mounted": true
+  },
+  "update": {
+    "installed_version": "v1.4.0",
+    "latest_version": "v1.5.0"
+  }
+}
+```
+
+- Ist `written_at` älter als 10 Minuten oder fehlt die Datei, zeigt die App „`app-host` nicht erreichbar“.
+- Ändert sich das Format, schreibt `app-host` zusätzlich die alte Version als `status.v<n>.json` weiter, bis keine App sie mehr braucht.
+- Schema: `schemas/status.schema.json`.
+
+## Selbst-Update
+
+Nach dem Muster von BarBot4:
+
+1. Wheel des neuen Release von GitHub laden und in `wheels/` ablegen.
+2. Mit pip in das laufende venv installieren.
+3. Probestart `app-host --check-start`: Konfiguration laden, Schemas prüfen, ohne den Port zu öffnen.
+4. Klappt das, beendet sich der Prozess, und systemd startet die neue Version. Dafür braucht es kein `sudo`.
+5. Klappt es nicht, wird das vorherige Wheel aus `wheels/` wieder installiert.
+
+---
+
+# Dateirechte
+
+- Der Container jeder App läuft mit der festen UID/GID aus `user` in `app.yaml`.
+- `data/` gehört dieser UID und der Gruppe `app-host`, mit setgid-Bit und Gruppenschreibrecht. Neue Dateien, auch `-wal` und `-shm`, gehören damit der Gruppe `app-host`.
+- So kann `app-host` die Datenbank sichern. SQLite braucht dafür auch Schreibzugriff auf `-shm`.
+- `status/` gehört `app-host` und ist im Container nur lesend eingebunden.
+
+---
+
+# Sicherheit
+
+- **Basic Auth** für die gesamte Oberfläche und API. Der Passwort-Hash (scrypt) steht in `secrets.env`.
+- **CSRF:** Der Browser schickt Basic-Auth-Daten automatisch mit. Deshalb lehnt `app-host` jede ändernde Anfrage (POST, PUT, DELETE) ab, deren Header `Origin` nicht zur eigenen Adresse passt.
+- Werte aus Beschreibungsdateien, Image-Tags und Protokollen werden in der Oberfläche nur als Text ausgegeben, nie als HTML.
+- Befehle an Docker werden als Argumentliste übergeben, nie als Shell-Zeichenkette.
+
+---
+
+# Repository
+
+```
+src/app_host/
+  main.py                FastAPI-App, Start, --check-start
+  scheduler.py           Planer
+  apps.py                Aufnehmen, Update, Einstellungen
+  docker.py              Schnittstelle zu docker / docker compose
+  registry.py            Versionen von ghcr.io, Releases von GitHub
+  backup.py              Sicherung, Prüfen, Änderungen erkennen
+  status.py              Statusdateien schreiben
+  config.py              config.json, state.json, secrets.env
+  self_update.py
+  static/                Frontend
+client/
+  pyproject.toml         eigenes Wheel app-host-client, ohne FastAPI
+  app_host_client/
+    status.py            Statusdatei lesen, Zustand für die Anzeige
+    validate.py          Prüfwerkzeug: app-host-validate <app.yaml>
+    static/warning.js    Warnungs-Komponente
+schemas/
+  app.schema.json
+  status.schema.json
+deploy/
+  install.sh
+  app-host.service
+docs/
+  restore.md             Wiederherstellungsanleitung
+tests/
+  unit/
+  integration/
+  test-app/              winzige App mit SQLite für den Integrationstest
+```
+
+- Das gemeinsame Paket `app-host-client` ist ein eigenes, kleines Wheel. Die Apps installieren damit weder den Dienst noch FastAPI.
+- Die Schemas liegen in beiden Wheels, damit Dienst und Prüfwerkzeug dieselben Regeln anwenden.
+- `warning.js` liest die Statusdatei nicht selbst. Die App reicht den Zustand aus ihrem Backend durch, zum Beispiel über einen eigenen Endpunkt. Apps ohne Python liefern dafür dieselben Felder wie `app_host_client.status`.
+
+---
+
+# Tests und CI
+
+- **Unit-Tests** mit pytest: Docker und Registry stehen hinter kleinen Schnittstellen (`docker.py`, `registry.py`), für die es in den Tests Fälschungen gibt. Planer und Sicherungsregeln laufen mit einer simulierten Uhr.
+- **Integrationstest** in GitHub Actions mit echtem Docker und `tests/test-app`: aufnehmen, Änderung schreiben, Sicherung nach Regel, Update auf eine zweite Version, Health-Check, Statusdatei.
+- **Schemas:** Die Beispiele in dieser Datei und in den Tests werden gegen die Schemas geprüft.
+- **Release:** Ein Tag `v<x.y.z>` baut beide Wheels und hängt sie zusammen mit `install.sh` an das GitHub-Release. Die Version kommt aus git (setuptools-scm), beide Wheels tragen dieselbe.
