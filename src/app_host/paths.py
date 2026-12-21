@@ -8,6 +8,8 @@ from pathlib import Path
 class Paths:
     state_dir: Path = Path("/var/lib/app-host")
     etc_dir: Path = Path("/etc/app-host")
+    # the NAS share, mounted by /etc/fstab
+    nas_dir: Path = Path("/mnt/app-backup")
 
     @property
     def config_file(self) -> Path:
@@ -26,6 +28,9 @@ class Paths:
 
     def app_files(self, app_name: str) -> "AppFiles":
         return AppFiles(self.app_dir(app_name))
+
+    def nas_app_dir(self, app_name: str) -> Path:
+        return self.nas_dir / app_name
 
 
 @dataclass(frozen=True)

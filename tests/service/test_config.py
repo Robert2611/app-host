@@ -46,7 +46,7 @@ def test_round_trip(paths):
 def test_creates_the_folder(tmp_path):
     from app_host.paths import Paths
 
-    paths = Paths(state_dir=tmp_path / "new", etc_dir=tmp_path / "etc")
+    paths = Paths(state_dir=tmp_path / "new", etc_dir=tmp_path / "etc", nas_dir=tmp_path / "nas")
     save_config(paths, Config())
     assert load_config(paths) == Config()
 

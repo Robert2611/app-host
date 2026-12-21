@@ -56,14 +56,14 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 6. Sicherung
 
-- [ ] Änderungen erkennen (Änderungszeit und Größe von `<db>` und `<db>-wal`)
-- [ ] Regeln `on_change`, `daily`, `manual`; Überschreibung aus `config.json`; mit simulierter Uhr getestet, auch über einen Neustart hinweg
-- [ ] Kopie mit der Online-Backup-API, `integrity_check`, SHA-256, keine Ablage bei gleicher Prüfsumme
-- [ ] Marker-Datei, temporäre Datei und Umbenennen, `backups.log`, nie löschen
-- [ ] Export-Befehl, falls vorhanden
-- [ ] Erneuter Versuch nach Fehlern, Fehler im Zustand
-- [ ] Sicherung prüfen, ohne etwas zu verändern
-- [ ] Vorlage: `app/backup.py` und `app/backup_verify.py` der Finanzprognose
+- [x] Änderungen erkennen (Änderungszeit und Größe von `<db>` und `<db>-wal`)
+- [x] Regeln `on_change`, `daily`, `manual`; Überschreibung aus `config.json`; mit simulierter Uhr getestet, auch über einen Neustart hinweg
+- [x] Kopie mit der Online-Backup-API, `integrity_check`, SHA-256, keine Ablage bei gleicher Prüfsumme
+- [x] Marker-Datei, temporäre Datei und Umbenennen, `backups.log`, nie löschen
+- [x] Export-Befehl, falls vorhanden
+- [x] Erneuter Versuch nach Fehlern, Fehler im Zustand
+- [x] Sicherung prüfen, ohne etwas zu verändern
+- [x] Vorlage: `app/backup.py` und `app/backup_verify.py` der Finanzprognose
 
 **Fertig, wenn:** der Integrationstest in die laufende Test-App schreibt, die Sicherung nach der Regel entsteht und die Prüfung sie als gültig meldet. Ein fehlender Marker erzeugt einen Fehler und keine Datei.
 

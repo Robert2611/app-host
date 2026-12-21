@@ -18,7 +18,7 @@ SECRET = "ge$heim\"x ${APP_PORT}"
 
 @pytest.fixture
 def paths(tmp_path):
-    return Paths(state_dir=tmp_path / "var", etc_dir=tmp_path / "etc")
+    return Paths(state_dir=tmp_path / "var", etc_dir=tmp_path / "etc", nas_dir=tmp_path / "nas")
 
 
 @pytest.fixture
