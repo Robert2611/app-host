@@ -17,14 +17,16 @@ Runs directly as a systemd service, not as a container, with a web UI on port 80
 - `client/app_host_client/schemas/`: JSON Schemas of `app.yaml` and `status.json`,
   the contract with the apps. The service depends on `app-host-client` and uses its
   code for both formats instead of keeping its own.
-- `tests/`: pytest suite for both packages
+- `tests/`: pytest suite for both packages; `tests/integration/` runs `tests/test-app`
+  with real Docker
 
 ## Development
 
 ```bash
 python3.13 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]" -e client
-python -m pytest -q
+python -m pytest -q                  # unit tests
+python -m pytest -q -m integration   # needs a running Docker daemon
 ```
 
 Python 3.13 only (the Python of Debian 13). Both packages take their version from
@@ -82,8 +84,8 @@ not releasing: releases need a tag pushed by a human.
 - Secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`).
 - Settings → General → Pull Requests: "Allow auto-merge".
 - A ruleset (or branch protection) for `main`:
-  - require status checks: "Python tests" and "Claude review" (add new CI jobs
-    here when they are added to `ci.yml`)
+  - require status checks: "Python tests", "Integration tests" and "Claude review"
+    (add new CI jobs here when they are added to `ci.yml`)
   - require conversation resolution before merging
   - no required approvals: agents never approve, and the owner can't approve PRs
     opened under their own account

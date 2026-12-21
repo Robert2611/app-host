@@ -14,6 +14,7 @@ requires-python = ">=3.13"
 dependencies = [
     "app-host-client",
     "pydantic>=2.6",
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
@@ -27,3 +28,7 @@ include = ["app_host", "app_host.*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# the integration tests need Docker and run in their own CI job:
+#   python -m pytest -m integration
+addopts = "-m 'not integration'"
+markers = ["integration: needs a running Docker daemon"]

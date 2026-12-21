@@ -1,0 +1,21 @@
+format_version: 1
+name: test-app
+title: Test-App
+image: ghcr.io/robert2611/app-host-test-app
+default_port: 18081
+user: "1000:1000"
+database: test.sqlite3
+health_check:
+  path: /health
+  timeout: 30s
+export_command: ["python", "/app/export.py"]
+settings:
+  - name: TEST_APP_GREETING
+    label: Begrüßung
+  - name: TEST_APP_SECRET
+    label: Geheimnis
+    secret: true
+backup:
+  schedule: on_change
+  quiet: 1m
+  max_delay: 5m

@@ -36,10 +36,12 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 4. Docker und Registry
 
-- [ ] `docker.py`: pull, Dateien aus dem Image entnehmen, `compose up`, exec, Status. Befehle nur als Argumentliste
-- [ ] `registry.py`: Tags von ghcr.io (nur `v<x.y.z>`, absteigend), Releases von GitHub
-- [ ] Fälschungen beider Schnittstellen für die Unit-Tests
-- [ ] `tests/test-app`: winzige App mit SQLite, Health-Check, Export-Befehl, `app.yaml` und `compose.yml`
+- [x] `docker.py`: pull, Dateien aus dem Image entnehmen, `compose up`, exec, Status. Befehle nur als Argumentliste
+- [x] `registry.py`: Tags von ghcr.io (nur `v<x.y.z>`, absteigend), Releases von GitHub
+- [x] Fälschungen beider Schnittstellen für die Unit-Tests
+- [x] `tests/test-app`: winzige App mit SQLite, Health-Check, Export-Befehl, `app.yaml` und `compose.yml`
+
+- [x] Eigener CI-Job „Integration tests“ (`python -m pytest -m integration`), der ohne Docker fehlschlägt statt zu überspringen
 
 **Fertig, wenn:** ein Integrationstest in der CI die Test-App mit echtem Docker startet und ihren Health-Check erreicht.
 
@@ -47,6 +49,9 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 - [ ] Ablauf „App aufnehmen“ aus `architecture.md`: Image ziehen, `app.yaml` und `compose.yml` entnehmen und prüfen, Einstellungen in `.env`, Ordner mit den richtigen Rechten, starten, Health-Check
 - [ ] Ungültige Beschreibungsdatei oder unbekannte `format_version` wird abgelehnt
+
+- [ ] `AppConfig` entsteht nur über eine Fabrik aus Beschreibungsdatei und Werten, die `public_settings()` immer anwendet (Nit aus #3)
+- [ ] Rechte des Datenordners nach `architecture.md` (Integrationstest nutzt bis dahin 0777)
 
 **Fertig, wenn:** der Integrationstest die Test-App über `app-host` aufnimmt und sie läuft.
 

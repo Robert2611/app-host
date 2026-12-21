@@ -41,3 +41,10 @@ def test_installed_command(tmp_path):
         capture_output=True, text=True, check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_description_of_the_test_app_is_valid():
+    from pathlib import Path
+
+    path = Path(__file__).parents[1] / "test-app" / "app.yaml"
+    assert main([str(path)]) == 0
