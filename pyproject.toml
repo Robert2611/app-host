@@ -18,7 +18,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "build"]
+# pip: the integration tests build the wheels of the test app image
+dev = ["pytest", "build", "playwright", "pip"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

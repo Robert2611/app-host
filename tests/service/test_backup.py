@@ -19,6 +19,7 @@ from app_host.commands import CommandResult
 from app_host.config import AppConfig, Config
 from app_host.docker import ComposeProject
 from app_host.state import AppState, State, load_state
+from app_host.store import Store
 
 from .fakes import FakeDocker
 
@@ -253,8 +254,9 @@ def installed(paths):
 
 
 def tick(paths, config, state, now, docker=None):
-    return backup_tick(paths, config, state, docker or FakeDocker(), now, UTC,
-                       lambda app: ComposeProject(app, Path("c"), Path("e")))
+    store = Store(paths, config, state)
+    backup_tick(store, docker or FakeDocker(), now, UTC, lambda app: ComposeProject(app, Path("c"), Path("e")))
+    return store.state
 
 
 def test_tick_backs_up_after_an_hour_of_quiet_also_across_a_restart(paths, installed):

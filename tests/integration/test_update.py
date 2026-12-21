@@ -6,10 +6,10 @@ import httpx
 
 from app_host.apps import add_app, compose_project, inspect_image
 from app_host.backup import MARKER, list_backups, verify_backup
-from app_host.config import Config, load_config
+from app_host.config import load_config
 from app_host.docker import DockerCli
 from app_host.paths import Paths
-from app_host.state import AppState
+from app_host.store import Store
 from app_host.updates import prepare_update, update_app
 
 from .conftest import TEST_APP_IMAGE
@@ -25,17 +25,17 @@ def test_update_to_a_second_version(tmp_path, test_app_image, test_app_image_v2)
     port = free_port()
     with httpx.Client() as client:
         info = inspect_image(docker, TEST_APP_IMAGE, "v1.0.0", pull=False)
-        added = add_app(paths, Config(), docker, client, info, port,
+        store = Store(paths)
+        added = add_app(store, docker, client, info, port,
                         {"TEST_APP_GREETING": "Hallo", "TEST_APP_SECRET": "geheim"})
         try:
             assert added.healthy, added.log
             for _ in range(3):
                 client.post(f"http://127.0.0.1:{port}/write").raise_for_status()
 
-            plan = prepare_update(paths, added.config, docker, "test-app", "v1.1.0", pull=False)
+            plan = prepare_update(paths, store.config, docker, "test-app", "v1.1.0", pull=False)
             assert plan.new_settings == ()
-            result = update_app(paths, added.config, AppState(), docker, client, plan,
-                                now=lambda: datetime.now(UTC))
+            result = update_app(store, docker, client, plan, now=lambda: datetime.now(UTC))
             assert result.error is None, result.log
 
             assert docker.exec(project, ["printenv", "TEST_APP_VERSION"]).stdout.decode().strip() == "v1.1.0"

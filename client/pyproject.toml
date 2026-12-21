@@ -22,7 +22,7 @@ where = ["."]
 include = ["app_host_client", "app_host_client.*"]
 
 [tool.setuptools.package-data]
-app_host_client = ["schemas/*.json"]
+app_host_client = ["schemas/*.json", "static/*.js"]
 
 [tool.setuptools_scm]
 root = ".."

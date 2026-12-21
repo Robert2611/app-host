@@ -20,15 +20,16 @@ Wie `app-host` die Anforderungen aus [`specification.md`](specification.md) umse
 
 - **Ein** systemd-Dienst `app-host.service` mit `Restart=always`.
 - Er läuft als eigener Benutzer `app-host` in der Gruppe `docker`. Die Gruppe `docker` kommt Root-Rechten gleich. Bei einem Werkzeug, das Container steuert, ist das unvermeidbar. Deshalb ist die Oberfläche nur im Heimnetz erreichbar und geschützt.
-- **Planer im Prozess:** Eine asyncio-Schleife prüft jede Minute, was ansteht:
-  - Statusdateien aller Apps schreiben
-  - Änderungen an den Datenbanken erkennen
-  - fällige Sicherungen ausführen, fehlgeschlagene erneut versuchen
-  - alle 6 Stunden nach neuen Versionen suchen und, wo eingestellt, automatisch aktualisieren
+- **Planer im Prozess** (`scheduler.py`): zwei asyncio-Schleifen, jede läuft einmal pro Minute in einem Hilfsthread, damit ein langes automatisches Update die Statusdateien nicht aufhält:
+  - Statusdateien aller Apps schreiben (zuerst, damit sie auch bei langen Sicherungen aktuell bleiben), dann Änderungen an den Datenbanken erkennen, fällige Sicherungen ausführen und fehlgeschlagene erneut versuchen
+  - pro App alle 6 Stunden nach neuen Versionen suchen und, wo eingestellt, automatisch aktualisieren
   - einmal am Tag die eigene Konfiguration sichern, wenn sie sich geändert hat
+
+  Ein Fehler in einem Durchlauf wird protokolliert, die Schleife läuft weiter.
 
   Es gibt keine eigenen systemd-Timer. So liegt der ganze Zustand in einem Prozess.
 - **Eine Aktion pro App gleichzeitig:** Eine Sperre pro App verhindert, dass etwa Sicherung und Update derselben App gleichzeitig laufen. Verschiedene Apps blockieren sich nicht gegenseitig.
+- **Gemeinsamer Zustand** (`store.py`): Konfiguration und Zustand liegen in einem Objekt. Planer und Aktionen aus der Oberfläche übergeben ihm nur die neue Konfiguration oder den neuen Zustand *einer* App; es führt sie unter einer Sperre mit dem aktuellen Stand zusammen und speichert. So überschreibt niemand, was ein anderer inzwischen geändert hat. Wer den Zustand einer App liest, um ihn zu ändern, hält dabei die Sperre dieser App.
 - Lange Aktionen (Update, Sicherung) laufen im Hintergrund. Die Oberfläche fragt ihren Fortschritt ab.
 
 ---
@@ -191,7 +192,19 @@ Jede Minute schreibt `app-host` pro App `status/status.json`:
 ```
 
 - Ist `written_at` älter als 10 Minuten oder fehlt die Datei, zeigt die App „`app-host` nicht erreichbar“.
-- Ändert sich das Format, schreibt `app-host` zusätzlich die alte Version als `status.v<n>.json` weiter, bis keine App sie mehr braucht.
+- `backup.error` ist nur eine fehlgeschlagene Sicherung. Ein fehlgeschlagener Export steht nur in der Oberfläche von `app-host`, denn die Datenbank ist gesichert.
+- `app_host_url` ist `http://<Adresse der VM>:8090/apps/<app>`. Die Adresse ist die, über die die VM ihre Standardroute verlässt.
+- Ändert sich das Format, schreibt `app-host` zusätzlich die alte Version als `status.v<n>.json` weiter, bis keine App sie mehr braucht. Dafür trägt die neue Version eine Umwandlung in die alte in `OLDER_FORMATS` (`status.py`) ein.
+- Die Dateien haben die Rechte 0644 und werden über temporäre Datei und Umbenennen geschrieben; die App sieht nie eine halbe Datei.
+
+**Warnung in der App:** Die App liest die Datei mit `read_status()` aus `app-host-client` und gibt `StatusView.to_dict()` über einen eigenen Endpunkt aus. Die Komponente `warning.js` (im Wheel, `warning_js()` liefert sie) fragt diesen Endpunkt jede Minute ab:
+
+```html
+<script src="/app-host-warning.js" defer></script>
+<app-host-warning src="/app-host-status"></app-host-warning>
+```
+
+Solange alles in Ordnung ist, zeigt sie nichts. Sonst eine rote Warnung mit dem Problem, der letzten erfolgreichen Sicherung und dem Link zu `app-host`; bei einer neueren Version einen blauen Hinweis. Alle Werte erscheinen nur als Text. Die Test-App (`tests/test-app`) ist das Beispiel.
 - Schema: `client/app_host_client/schemas/status.schema.json`.
 
 ## Selbst-Update
@@ -231,6 +244,7 @@ Nach dem Muster von BarBot4:
 src/app_host/
   main.py                FastAPI-App, Start, --check-start
   scheduler.py           Planer
+  store.py               Konfiguration und Zustand, gemeinsam für Planer und Oberfläche
   apps.py                Aufnehmen, Einstellungen
   commands.py            externe Befehle, nur als Argumentliste
   docker.py              Schnittstelle zu docker / docker compose
@@ -255,7 +269,7 @@ client/
     status.py            Statusdatei schreiben/lesen, Zustand für die Anzeige
     validate.py          Prüfwerkzeug: app-host-validate <app.yaml>
     schemas/             JSON Schema von app.yaml und status.json (der Vertrag)
-    static/warning.js    Warnungs-Komponente
+    static/warning.js    Warnungs-Komponente (Browser)
 deploy/
   install.sh
   app-host.service
@@ -276,6 +290,7 @@ tests/
 # Tests und CI
 
 - **Unit-Tests** mit pytest: Docker und Registry stehen hinter kleinen Schnittstellen (`docker.py`, `registry.py`), für die es in den Tests Fälschungen gibt. Planer und Sicherungsregeln laufen mit einer simulierten Uhr.
-- **Integrationstest** in GitHub Actions mit echtem Docker und `tests/test-app`: aufnehmen, Änderung schreiben, Sicherung nach Regel, Update auf eine zweite Version, Health-Check, Statusdatei.
+- **Integrationstest** in GitHub Actions mit echtem Docker und `tests/test-app`: aufnehmen, Änderung schreiben, Sicherung nach Regel, Update auf eine zweite Version, Health-Check, Statusdatei und Warnung im Browser.
+- **Browser-Tests** mit Playwright und Chromium, für `warning.js` und später die Oberfläche.
 - **Schemas:** Die Beispiele in dieser Datei und in den Tests werden gegen die Schemas geprüft.
 - **Release:** Ein Tag `v<x.y.z>` baut beide Wheels und hängt sie zusammen mit `install.sh` an das GitHub-Release. Die Version kommt aus git (setuptools-scm), beide Wheels tragen dieselbe.

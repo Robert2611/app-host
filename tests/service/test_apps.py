@@ -8,6 +8,7 @@ import pytest
 
 from app_host.apps import AddAppError, add_app, check_add, env_file_text, inspect_image
 from app_host.config import AppConfig, Config, load_config
+from app_host.store import Store
 
 from .fakes import FakeDocker
 
@@ -47,7 +48,7 @@ def always_free(_port):
 
 def add(paths, docker, config=None, values=VALUES, port=8081, status=200):
     info = inspect_image(docker, IMAGE, "v1.0.0")
-    return add_app(paths, config or Config(), docker, http(status), info, port, values,
+    return add_app(Store(paths, config or Config()), docker, http(status), info, port, values,
                    user="999:999", port_free=always_free)
 
 

@@ -8,10 +8,10 @@ import pytest
 
 from app_host.apps import add_app, compose_project, inspect_image
 from app_host.backup import MARKER, backup_tick, list_backups, verify_backup
-from app_host.config import Config
 from app_host.docker import DockerCli
 from app_host.paths import Paths
 from app_host.state import State
+from app_host.store import Store
 
 from .conftest import TEST_APP_IMAGE
 from .test_docker_cli import free_port
@@ -26,7 +26,7 @@ def running(tmp_path, test_app_image):
     info = inspect_image(docker, TEST_APP_IMAGE, "v1.0.0", pull=False)
     port = free_port()
     with httpx.Client() as client:
-        result = add_app(paths, Config(), docker, client, info, port,
+        result = add_app(Store(paths), docker, client, info, port,
                          {"TEST_APP_GREETING": "Hallo", "TEST_APP_SECRET": "geheim"})
     assert result.healthy, result.log
     yield paths, result.config, docker, port
@@ -34,8 +34,9 @@ def running(tmp_path, test_app_image):
 
 
 def tick(paths, config, docker, state, now):
-    return backup_tick(paths, config, state, docker, now, UTC,
-                       lambda app: compose_project(app, paths.app_files(app)))
+    store = Store(paths, config, state)
+    backup_tick(store, docker, now, UTC, lambda app: compose_project(app, paths.app_files(app)))
+    return store.state
 
 
 def test_backup_of_the_running_app_by_its_rule(running):
