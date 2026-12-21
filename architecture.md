@@ -104,7 +104,7 @@ backup:                      # optional, Standard: on_change, 1h, 4h
 - Statt `on_change` geht auch `schedule: daily` mit `time: "03:00"` oder `schedule: manual`. Uhrzeiten in Anführungszeichen schreiben: YAML liest `3:30` sonst als Zahl.
 - Das JSON Schema dazu liegt in `client/app_host_client/schemas/app.schema.json`. Es ist der Vertrag und gilt unabhängig von der Sprache der App.
 - Unbekannte Felder sind ein Fehler, damit Tippfehler auffallen. Namen in `settings` dürfen nicht mit `APP_` beginnen, die sind für `app-host` reserviert. `database` muss im Datenordner bleiben.
-- `compose.yml` liegt im Image unter `/app-host/compose.yml`. Es nutzt die Variablen `APP_PORT`, `APP_DATA_DIR`, `APP_STATUS_DIR`, `APP_IMAGE` und `APP_USER`, die `app-host` setzt.
+- `compose.yml` liegt im Image unter `/app-host/compose.yml`. Es definiert genau einen Dienst namens `app`; darin führt `app-host` den Export-Befehl aus. Es nutzt die Variablen `APP_PORT`, `APP_DATA_DIR`, `APP_STATUS_DIR`, `APP_IMAGE` und `APP_USER`, die `app-host` setzt.
 - `app-host` lehnt eine Beschreibungsdatei mit unbekannter `format_version` oder Fehlern gegen das Schema verständlich ab, mit Feld und Grund.
 
 ---
@@ -220,7 +220,9 @@ src/app_host/
   main.py                FastAPI-App, Start, --check-start
   scheduler.py           Planer
   apps.py                Aufnehmen, Update, Einstellungen
+  commands.py            externe Befehle, nur als Argumentliste
   docker.py              Schnittstelle zu docker / docker compose
+  health.py              Health-Check abwarten
   registry.py            Versionen von ghcr.io, Releases von GitHub
   backup.py              Sicherung, Prüfen, Änderungen erkennen
   status.py              Statusdateien schreiben

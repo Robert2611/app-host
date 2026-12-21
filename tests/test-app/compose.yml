@@ -1,0 +1,14 @@
+# Variables set by app-host: APP_IMAGE, APP_USER, APP_PORT, APP_DATA_DIR, APP_STATUS_DIR
+services:
+  app:
+    image: ${APP_IMAGE}
+    user: ${APP_USER}
+    ports:
+      - "127.0.0.1:${APP_PORT}:8000"
+    volumes:
+      - ${APP_DATA_DIR}:/data
+      - ${APP_STATUS_DIR}:/app-host-status:ro
+    environment:
+      TEST_APP_GREETING: ${TEST_APP_GREETING}
+      TEST_APP_SECRET: ${TEST_APP_SECRET}
+    restart: unless-stopped
