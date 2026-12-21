@@ -1,0 +1,49 @@
+name: Auto-merge
+
+# Turns on GitHub auto-merge for pull requests from claude/* branches of this
+# repository. GitHub then merges them by itself as soon as every check that the
+# branch protection of main requires is green (CI and "Claude review") and
+# all review conversations are resolved. Nothing here merges directly.
+# PRs from other branches are merged by hand.
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+jobs:
+  enable:
+    name: Enable auto-merge
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'claude/') &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+    - name: Check that main requires the review
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        BASE: ${{ github.event.pull_request.base.ref }}
+      run: |
+        # Without required checks GitHub could merge at once, so only turn on
+        # auto-merge when the base branch requires CI and the review.
+        # required checks from rulesets and from classic branch protection
+        required=$( (gh api "repos/$REPO/rules/branches/$BASE" \
+                       --jq '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context' || true;
+                     gh api "repos/$REPO/branches/$BASE" --jq '.protection.required_status_checks.contexts[]?' || true) | sort -u)
+        echo "Required checks on $BASE:"
+        echo "$required"
+        for check in "Claude review" "Python tests"; do
+          if ! grep -qxF "$check" <<<"$required"; then
+            echo "::error::$BASE doesn't require the check '$check'. Set up branch protection first (see CLAUDE.md, 'Automatic review and merge')."
+            exit 1
+          fi
+        done
+    - name: Enable auto-merge
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_URL: ${{ github.event.pull_request.html_url }}
+      run: gh pr merge --auto --merge "$PR_URL"

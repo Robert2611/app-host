@@ -41,3 +41,49 @@ A tag `v<x.y.z>` is a release.
   `format_version` and keep writing the old status format (see `architecture.md`).
 - Docker commands are always argument lists, never shell strings. Values from
   images, tags or logs are rendered as text in the UI, never as HTML.
+- `main` is the main branch. Never push directly to `main`: push a branch and
+  open a pull request against `main`.
+
+## Automatic review and merge
+
+Pull requests from `claude/*` branches merge without a human review:
+
+0. **Branch:** agents push their work to a `claude/<topic>` branch and open
+   the pull request from there, even when the session names another branch
+   (cloud sessions get one like `ccr-…`). This rule is the permission to push
+   there. A PR from any other branch misses the automatic merge.
+1. **Review:** `.github/workflows/claude-review.yml` runs an independent Claude
+   on every push to a PR from a branch of this repository (never forks). It
+   follows `.github/REVIEW.md`, posts inline comments (**Blocking:** or **Nit:**)
+   and a summary comment. The "Claude review" check fails if anything blocks.
+2. **Fixing:** the agent that opened the PR subscribes to its activity and
+   handles every review comment:
+   - fix it and push, or reply why not
+   - resolve the thread once it's handled, including nits
+   - never skip or weaken a test to get green
+   Each push starts the next review round.
+3. **Merging:** `.github/workflows/auto-merge.yml` turns on GitHub auto-merge for
+   `claude/*` PRs. GitHub merges once every required check is green and every
+   conversation is resolved. Agents never merge or approve.
+4. **Round limit:** after 3 rounds without passing, the review check stays red
+   and the PR gets the label `needs-human`. A human then reviews and merges by
+   hand.
+5. **Changes to the reviewer:** the review action only runs when
+   `claude-review.yml` is identical to the version on `main`. A PR that
+   changes it gets a red check and `needs-human`, so a PR can never change its
+   own reviewer.
+
+PRs from other branches get the review too, but are merged by hand. Merging is
+not releasing: releases need a tag pushed by a human.
+
+**One-time setup (repository settings, done by the owner):**
+- Secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`).
+- Settings → General → Pull Requests: "Allow auto-merge".
+- A ruleset (or branch protection) for `main`:
+  - require status checks: "Python tests" and "Claude review" (add new CI jobs
+    here when they are added to `ci.yml`)
+  - require conversation resolution before merging
+  - no required approvals: agents never approve, and the owner can't approve PRs
+    opened under their own account
+
+  The auto-merge workflow refuses to run while `main` doesn't require these checks.
