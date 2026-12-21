@@ -83,7 +83,6 @@ name: brau-app
 title: Brau-App              # Anzeigename in der Oberfläche
 image: ghcr.io/robert2611/brau-app
 default_port: 8081
-user: "1000:1000"            # UID:GID, mit der der Container läuft
 database: data/brau.sqlite3  # relativ zum Datenordner
 health_check:
   path: /health
@@ -113,11 +112,17 @@ backup:                      # optional, Standard: on_change, 1h, 4h
 
 ## App aufnehmen
 
-1. Image und Version auswählen (Standard: neueste).
-2. `docker pull`, dann `app.yaml` und `compose.yml` mit `docker create` und `docker cp` entnehmen und prüfen.
-3. Einstellungen aus `settings` abfragen und in `.env` schreiben. Port und Ordner anlegen.
-4. `docker compose up -d`, Health-Check abwarten.
-5. App in `config.json` eintragen.
+Zwei Schritte, weil die abzufragenden Einstellungen erst in der Beschreibungsdatei im Image stehen (`apps.py`):
+
+1. **Image ansehen** (`inspect_image`): Image und Version auswählen (Standard: neueste), `docker pull`, dann `app.yaml` und `compose.yml` mit `docker create` und `docker cp` entnehmen und prüfen. Die Beschreibungsdatei muss dasselbe Image nennen.
+2. **Aufnehmen** (`add_app`), sobald die Einstellungen ausgefüllt sind:
+   1. Prüfen, bevor etwas geschrieben wird: Name noch nicht vergeben, Port frei (in `config.json` und auf der VM), alle Einstellungen aus `settings` vorhanden, keine unbekannten, keine Zeilenumbrüche und kein `'` in den Werten.
+   2. Ordner anlegen (siehe Dateirechte), `app.yaml`, `compose.yml` und `.env` schreiben. In `.env` stehen die Werte in einfachen Anführungszeichen, die `docker compose` wörtlich nimmt (kein `${…}`).
+   3. `docker compose up -d`. Schlägt das fehl, werden die Container wieder entfernt, und die App wird nicht eingetragen.
+   4. Health-Check abwarten.
+   5. App in `config.json` eintragen, auch wenn sie nicht gesund ist, damit sie verwaltet bleibt. Das Ergebnis steht in `last-update.log`.
+
+Meldungen an den Nutzer (`AddAppError`) sind deutsch, weil die Oberfläche sie anzeigt; die Ausgabe des fehlgeschlagenen Befehls hängt daran.
 
 ## Änderungen erkennen
 
@@ -197,10 +202,11 @@ Nach dem Muster von BarBot4:
 
 # Dateirechte
 
-- Der Container jeder App läuft mit der festen UID/GID aus `user` in `app.yaml`.
-- `data/` gehört dieser UID und der Gruppe `app-host`, mit setgid-Bit und Gruppenschreibrecht. Neue Dateien, auch `-wal` und `-shm`, gehören damit der Gruppe `app-host`.
-- So kann `app-host` die Datenbank sichern. SQLite braucht dafür auch Schreibzugriff auf `-shm`.
-- `status/` gehört `app-host` und ist im Container nur lesend eingebunden.
+- Der Container jeder App läuft mit UID und GID des Benutzers `app-host` (`APP_USER`). Alle Dateien in `data/`, auch `-wal` und `-shm`, gehören damit `app-host`.
+- So kann `app-host` die Datenbank sichern, ohne Root-Rechte und ohne `chown`. SQLite braucht dafür auch Schreibzugriff auf `-shm`.
+- Daraus folgt eine Anforderung an die Apps: Sie laufen unter jeder UID und schreiben nur nach `/data`, nicht in Ordner ihres Images.
+- `data/` hat die Rechte 0700, `status/` 0755. `status/` ist im Container nur lesend eingebunden.
+- Ein vorhandener Datenordner bleibt beim Aufnehmen erhalten. So lässt sich nach einem Neuaufbau eine Datenbank vom NAS vorher hineinlegen.
 
 ---
 

@@ -49,6 +49,7 @@ class FakeDocker:
     running: dict[str, str] = field(default_factory=dict)  # project name -> image ref
     exec_results: dict[tuple[str, ...], CommandResult] = field(default_factory=dict)
     fail_pull: bool = False
+    fail_up: bool = False
 
     def pull(self, image_ref: str) -> CommandResult:
         result = CommandResult(("docker", "pull", image_ref), 1 if self.fail_pull or image_ref not in self.images else 0, b"", b"")
@@ -65,7 +66,9 @@ class FakeDocker:
         return {path: files[path] for path in paths}
 
     def compose_up(self, project: ComposeProject) -> CommandResult:
-        env = dict(line.split("=", 1) for line in project.env_file.read_text().splitlines() if "=" in line)
+        if self.fail_up:
+            raise CommandError(CommandResult(("docker", "compose", "up"), 1, b"", b"port is already allocated"))
+        env = {k: v.strip("'") for k, v in (line.split("=", 1) for line in project.env_file.read_text().splitlines() if "=" in line)}
         self.running[project.name] = env.get("APP_IMAGE", "")
         return CommandResult(("docker", "compose", "up"), 0, b"", b"")
 

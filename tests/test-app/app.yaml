@@ -3,7 +3,6 @@ name: test-app
 title: Test-App
 image: ghcr.io/robert2611/app-host-test-app
 default_port: 18081
-user: "1000:1000"
 database: test.sqlite3
 health_check:
   path: /health
