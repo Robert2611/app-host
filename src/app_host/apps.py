@@ -20,11 +20,12 @@ from app_host_client import AppDescription, DescriptionError
 from app_host_client.description import parse_description_text
 
 from .commands import CommandError
-from .config import VERSION_PATTERN, AppConfig, Config, save_config
+from .config import VERSION_PATTERN, AppConfig, Config
 from .docker import ComposeProject, Docker
 from .files import write_atomic
 from .health import wait_healthy
-from .paths import AppFiles, Paths
+from .paths import AppFiles
+from .store import Store
 
 DESCRIPTION_IN_IMAGE = "/app-host/app.yaml"
 COMPOSE_IN_IMAGE = "/app-host/compose.yml"
@@ -156,8 +157,7 @@ def compose_project(name: str, files: AppFiles) -> ComposeProject:
 
 
 def add_app(
-    paths: Paths,
-    config: Config,
+    store: Store,
     docker: Docker,
     http: httpx.Client,
     info: ImageInfo,
@@ -176,7 +176,8 @@ def add_app(
     be started, nothing is entered and its containers are removed. Its
     folders stay, an existing data folder is never touched.
     """
-    check_add(config, info, port, values, port_free)
+    paths = store.paths
+    check_add(store.config, info, port, values, port_free)
     description = info.description
     files = paths.app_files(description.name)
     user = user or f"{os.getuid()}:{os.getgid()}"
@@ -211,9 +212,7 @@ def add_app(
     log.append(("Gesund: " if healthy else "Nicht gesund: ") + message)
 
     app_config = AppConfig.from_description(description, info.version, port, values, auto_update)
-    # a new Config runs the checks of the model again, model_copy wouldn't
-    new_config = Config(format_version=config.format_version, apps={**config.apps, description.name: app_config})
-    save_config(paths, new_config)
+    new_config = store.put_app_config(description.name, app_config)
     _write_log(files, log)
     return AddResult(new_config, healthy, "\n".join(log))
 

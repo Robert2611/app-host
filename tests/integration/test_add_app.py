@@ -6,9 +6,10 @@ import httpx
 import pytest
 
 from app_host.apps import add_app, compose_project, inspect_image
-from app_host.config import Config, load_config
+from app_host.config import load_config
 from app_host.docker import DockerCli
 from app_host.paths import Paths
+from app_host.store import Store
 
 from .conftest import TEST_APP_IMAGE
 from .test_docker_cli import free_port
@@ -27,7 +28,7 @@ def added(paths, test_app_image):
     info = inspect_image(docker, TEST_APP_IMAGE, "v1.0.0", pull=False)
     port = free_port()
     with httpx.Client() as client:
-        result = add_app(paths, Config(), docker, client, info, port,
+        result = add_app(Store(paths), docker, client, info, port,
                          {"TEST_APP_GREETING": "Hallo", "TEST_APP_SECRET": SECRET})
     project = compose_project("test-app", paths.app_files("test-app"))
     yield result, docker, project, port

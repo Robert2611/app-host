@@ -8,6 +8,7 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from importlib import resources
 from pathlib import Path
 
 from ._schema import schema_issues
@@ -135,6 +136,12 @@ def read_status(status_dir: Path, now: datetime | None = None, max_age: timedelt
     if status.backup_error is not None:
         problems.append(Problem.BACKUP_FAILED)
     return StatusView(problems=tuple(problems), **common)
+
+
+def warning_js() -> bytes:
+    """The warning component for the browser, for the app to serve, e.g. as
+    /app-host-warning.js. It shows what StatusView.to_dict() returns."""
+    return resources.files(__package__).joinpath("static/warning.js").read_bytes()
 
 
 def _load(status_dir: Path) -> StatusFile | None:

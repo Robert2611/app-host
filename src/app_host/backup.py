@@ -38,7 +38,8 @@ from .docker import ComposeProject, Docker
 from .files import write_atomic
 from .locks import LOCKS, AppLocks
 from .paths import Paths
-from .state import AppState, State, save_state, with_changes
+from .state import AppState, with_changes
+from .store import Store
 
 log = logging.getLogger(__name__)
 
@@ -315,33 +316,31 @@ def target_for(paths: Paths, config: Config, app: str, docker_project: ComposePr
     )
 
 
-def backup_tick(paths: Paths, config: Config, state: State, docker: Docker, now: datetime, local_tz: tzinfo,
-                project_of: Callable[[str], ComposeProject], locks: AppLocks = LOCKS) -> State:
+def backup_tick(store: Store, docker: Docker, now: datetime, local_tz: tzinfo,
+                project_of: Callable[[str], ComposeProject], locks: AppLocks = LOCKS) -> None:
     """Called every minute: notice changes and run the backups that are due.
     state.json is saved after every app, so a crash loses at most one step.
     An app that is being updated is skipped until the next tick."""
-    for app, app_config in config.apps.items():
+    for app in store.config.apps:
         with locks.try_hold(app) as held:
             if held:
-                state = _backup_tick_app(paths, config, state, docker, now, local_tz, project_of, app, app_config)
-    return state
+                # read under the lock: an update that just ended may have changed both
+                store.put_app_state(app, _backup_tick_app(store, docker, now, local_tz, project_of, app))
 
 
-def _backup_tick_app(paths: Paths, config: Config, state: State, docker: Docker, now: datetime, local_tz: tzinfo,
-                     project_of: Callable[[str], ComposeProject], app: str, app_config) -> State:
-    app_state = state.apps.get(app, AppState())
+def _backup_tick_app(store: Store, docker: Docker, now: datetime, local_tz: tzinfo,
+                     project_of: Callable[[str], ComposeProject], app: str) -> AppState:
+    config = store.config
+    app_state = store.app_state(app)
     try:
-        description = load_description(paths.app_files(app).description_file)
-        target = target_for(paths, config, app, project_of(app))
+        description = load_description(store.paths.app_files(app).description_file)
+        target = target_for(store.paths, config, app, project_of(app))
     except (DescriptionError, OSError) as e:
-        app_state = with_changes(app_state, last_error=f"Die Beschreibungsdatei ist nicht lesbar: {e}", last_error_at=now)
-    else:
-        app_state = observe(app_state, stamps(target.database), now)
-        decision = decide(app_config.backup_rule(description), app_state, now, local_tz)
-        if decision.reason is not None:
-            app_state, _ = run_backup(target, app_state, decision.reason, now, docker)
-        if decision.mark_daily_run:
-            app_state = with_changes(app_state, last_scheduled_run_at=now)
-    state = State(format_version=state.format_version, apps={**state.apps, app: app_state})
-    save_state(paths, state)
-    return state
+        return with_changes(app_state, last_error=f"Die Beschreibungsdatei ist nicht lesbar: {e}", last_error_at=now)
+    app_state = observe(app_state, stamps(target.database), now)
+    decision = decide(config.apps[app].backup_rule(description), app_state, now, local_tz)
+    if decision.reason is not None:
+        app_state, _ = run_backup(target, app_state, decision.reason, now, docker)
+    if decision.mark_daily_run:
+        app_state = with_changes(app_state, last_scheduled_run_at=now)
+    return app_state

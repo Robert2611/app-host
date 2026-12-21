@@ -17,17 +17,21 @@ Runs directly as a systemd service, not as a container, with a web UI on port 80
 - `client/app_host_client/schemas/`: JSON Schemas of `app.yaml` and `status.json`,
   the contract with the apps. The service depends on `app-host-client` and uses its
   code for both formats instead of keeping its own.
-- `tests/`: pytest suite for both packages; `tests/integration/` runs `tests/test-app`
-  with real Docker
+- `tests/`: pytest suite for both packages; `tests/browser/` tests `warning.js` in
+  Chromium; `tests/integration/` runs `tests/test-app` with real Docker
 
 ## Development
 
 ```bash
 python3.13 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]" -e client
-python -m pytest -q                  # unit tests
+python -m playwright install chromium   # for the browser tests
+python -m pytest -q                  # unit and browser tests
 python -m pytest -q -m integration   # needs a running Docker daemon
 ```
+
+The browser tests (`tests/browser/`, Playwright) use the Chromium Playwright
+installs; set `CHROMIUM_PATH` to use another one.
 
 Python 3.13 only (the Python of Debian 13). Both packages take their version from
 git with setuptools-scm, so both wheels of a release carry the same version.

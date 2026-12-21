@@ -1,10 +1,12 @@
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-TEST_APP = Path(__file__).parents[1] / "test-app"
+REPO = Path(__file__).parents[2]
+TEST_APP = REPO / "tests" / "test-app"
 TEST_APP_IMAGE = "ghcr.io/robert2611/app-host-test-app"
 
 
@@ -25,20 +27,34 @@ def docker_daemon():
         pytest.fail(f"Docker daemon not reachable: {result.stderr.decode(errors='replace').strip()}")
 
 
-def build_test_app(version: str) -> str:
+@pytest.fixture(scope="session")
+def test_app_context(docker_daemon, tmp_path_factory) -> Path:
+    """A copy of tests/test-app with wheels/: app-host-client of this
+    checkout and its dependencies, so the image uses the client as it is
+    and its build needs no network."""
+    context = tmp_path_factory.mktemp("test-app")
+    shutil.copytree(TEST_APP, context, dirs_exist_ok=True)
+    subprocess.run([sys.executable, "-m", "pip", "wheel", "--quiet", "--wheel-dir", str(context / "wheels"),
+                    str(REPO / "client")], check=True)
+    return context
+
+
+def build_test_app(context: Path, version: str) -> str:
     """The test app built locally as version. It is never pushed."""
     ref = f"{TEST_APP_IMAGE}:{version}"
-    subprocess.run(["docker", "build", "--quiet", "--build-arg", f"TEST_APP_VERSION={version}",
-                    "--tag", ref, str(TEST_APP)], check=True, capture_output=True)
+    result = subprocess.run(["docker", "build", "--quiet", "--build-arg", f"TEST_APP_VERSION={version}",
+                             "--tag", ref, str(context)], capture_output=True, check=False)
+    if result.returncode != 0:
+        pytest.fail(f"docker build failed:\n{result.stderr.decode(errors='replace')}")
     return ref
 
 
 @pytest.fixture(scope="session")
-def test_app_image(docker_daemon) -> str:
-    return build_test_app("v1.0.0")
+def test_app_image(test_app_context) -> str:
+    return build_test_app(test_app_context, "v1.0.0")
 
 
 @pytest.fixture(scope="session")
-def test_app_image_v2(docker_daemon) -> str:
+def test_app_image_v2(test_app_context) -> str:
     """A second version to update to."""
-    return build_test_app("v1.1.0")
+    return build_test_app(test_app_context, "v1.1.0")

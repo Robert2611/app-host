@@ -78,10 +78,10 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 8. Statusdatei und Warnung
 
-- [ ] Planer-Schleife: `backup_tick` jede Minute, `update_tick` regelmäßig. Konfiguration und Zustand liegen in einem gemeinsamen Objekt mit Sperre, damit Planer und Aktionen aus der Oberfläche (Update, Sichern per Knopf) sich nichts überschreiben
-- [ ] Planer: jede Minute `status/status.json` pro App
-- [ ] `warning.js` im Client-Wheel, mit Beispielseite
-- [ ] Ältere Formatversionen weiter schreiben (Mechanismus vorhanden, auch wenn es nur Version 1 gibt)
+- [x] Planer-Schleife: `backup_tick` jede Minute, `update_tick` regelmäßig. Konfiguration und Zustand liegen in einem gemeinsamen Objekt mit Sperre, damit Planer und Aktionen aus der Oberfläche (Update, Sichern per Knopf) sich nichts überschreiben
+- [x] Planer: jede Minute `status/status.json` pro App
+- [x] `warning.js` im Client-Wheel, mit Beispielseite
+- [x] Ältere Formatversionen weiter schreiben (Mechanismus vorhanden, auch wenn es nur Version 1 gibt)
 
 **Fertig, wenn:** die Test-App die Statusdatei liest und die Warnung anzeigt, sobald `app-host` gestoppt ist und der Zeitstempel veraltet.
 

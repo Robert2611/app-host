@@ -11,6 +11,7 @@ from app_host.config import AppConfig, Config, load_config
 from app_host.locks import AppLocks
 from app_host.registry import Ghcr
 from app_host.state import AppState, State, load_state
+from app_host.store import Store
 from app_host.updates import (
     UpdateError,
     available_versions,
@@ -57,8 +58,8 @@ def installed(paths):
 
 def update(paths, config, docker, version, values=None, status=200, app_state=None):
     plan = prepare_update(paths, config, docker, "brau-app", version)
-    return update_app(paths, config, app_state or AppState(), docker, http(status), plan, values,
-                      user="999:999", now=lambda: T0)
+    store = Store(paths, config, State(apps={"brau-app": app_state or AppState()}))
+    return update_app(store, docker, http(status), plan, values, user="999:999", now=lambda: T0)
 
 
 # --- versions
@@ -198,7 +199,7 @@ def test_update_waits_for_a_running_backup(paths, installed):
     results = []
     with locks.hold("brau-app"):  # a backup of the app is running
         worker = threading.Thread(target=lambda: results.append(
-            update_app(paths, config, AppState(), docker, http(), plan, user="999:999", now=lambda: T0, locks=locks)))
+            update_app(Store(paths, config), docker, http(), plan, user="999:999", now=lambda: T0, locks=locks)))
         worker.start()
         worker.join(timeout=0.3)
         assert worker.is_alive() and results == []
@@ -209,7 +210,9 @@ def test_update_waits_for_a_running_backup(paths, installed):
 # --- the tick
 
 def tick(paths, config, state, docker, tags, now=T0):
-    return update_tick(paths, config, state, docker, http(), registry(tags), now=lambda: now)
+    store = Store(paths, config, state)
+    update_tick(store, docker, http(), registry(tags), now=lambda: now)
+    return store.config, store.state
 
 
 def test_tick_updates_automatically(paths, installed):
@@ -258,6 +261,8 @@ def test_tick_checks_every_six_hours(paths, installed):
 
 def test_tick_with_an_unreachable_registry(paths, installed):
     config, docker, _ = installed
-    _, state = update_tick(paths, config, State(), docker, http(), registry(status=503), now=lambda: T0)
+    store = Store(paths, config)
+    update_tick(store, docker, http(), registry(status=503), now=lambda: T0)
+    state = store.state
     assert "Versionen ließen sich nicht abrufen" in state.apps["brau-app"].update_error
     assert state.apps["brau-app"].versions_checked_at == T0

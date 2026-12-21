@@ -29,12 +29,16 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install -e ".[dev]" -e client
+    - name: Install Chromium for the browser tests
+      run: python -m playwright install --with-deps chromium
     - name: Run tests
       run: python -m pytest -q
     - name: Build wheels
       run: |
         python -m build --wheel --outdir dist .
         python -m build --wheel --outdir dist client
+        # the warning component must be inside the client wheel
+        python -c "import glob, sys, zipfile; names = zipfile.ZipFile(glob.glob('dist/app_host_client-*.whl')[0]).namelist(); sys.exit('app_host_client/static/warning.js' not in names)"
     - uses: actions/upload-artifact@v4
       with:
         name: wheels
@@ -58,5 +62,7 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install -e ".[dev]" -e client
+    - name: Install Chromium for the browser tests
+      run: python -m playwright install --with-deps chromium
     - name: Run integration tests (real Docker, tests/test-app)
       run: python -m pytest -q -m integration

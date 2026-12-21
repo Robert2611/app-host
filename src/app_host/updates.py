@@ -31,14 +31,15 @@ from .apps import (
 from .backup import run_backup, target_for
 from .backup_rules import Reason
 from .commands import CommandError
-from .config import AppConfig, Config, save_config
+from .config import AppConfig, Config
 from .docker import Docker
 from .files import write_atomic
 from .health import wait_healthy
 from .locks import LOCKS, AppLocks
 from .paths import AppFiles, Paths
 from .registry import Ghcr, RegistryError, version_key
-from .state import AppState, State, save_state, with_changes
+from .state import AppState, with_changes
+from .store import Store
 
 log = logging.getLogger(__name__)
 
@@ -119,9 +120,7 @@ def check_values(plan: UpdatePlan, values: Mapping[str, str]) -> None:
 
 
 def update_app(
-    paths: Paths,
-    config: Config,
-    app_state: AppState,
+    store: Store,
     docker: Docker,
     http: httpx.Client,
     plan: UpdatePlan,
@@ -136,16 +135,18 @@ def update_app(
     A failed backup stops the update before anything changed. Once the new
     files are written there is no rollback: the new version is entered in
     config.json even if it doesn't start, and the error and log say why.
-    The caller stores the returned app state in state.json.
     """
     values = values or {}
     check_values(plan, values)
     app = plan.app
     info = plan.info
+    paths = store.paths
     with locks.hold(app):
+        config = store.config
         if app not in config.apps:
             raise UpdateError(f"Die App „{app}“ ist nicht aufgenommen.")
         app_config = config.apps[app]
+        app_state = store.app_state(app)
         files = paths.app_files(app)
         project = compose_project(app, files)
         started = now().isoformat(timespec="seconds")
@@ -157,19 +158,20 @@ def update_app(
             target, error = None, f"Sicherung vor dem Update fehlgeschlagen: {e}"
         if target is not None:
             app_state, outcome = run_backup(target, app_state, Reason.UPDATE, now(), docker)
+            store.put_app_state(app, app_state)
             error = None if outcome.ok else f"Sicherung vor dem Update fehlgeschlagen: {outcome.error}"
             if outcome.ok:
                 lines.append(f"Sicherung: {outcome.result} {outcome.file or ''}".rstrip())
         if error:
             lines.append(error + " Das Update wurde abgebrochen, die App ist unverändert.")
-            return _finish(config, app_state, files, lines, error)
+            return _finish(store, app, config, app_state, files, lines, error)
 
         try:
             existing = read_env_values(files.env_file)
         except OSError as e:
             error = f"Die Datei {e.filename} der App ist nicht lesbar. Das Update wurde abgebrochen."
             lines.append(error)
-            return _finish(config, app_state, files, lines, error)
+            return _finish(store, app, config, app_state, files, lines, error)
         settings = {s.name: existing.get(s.name, values.get(s.name, "")) for s in info.description.settings}
         user = user or f"{os.getuid()}:{os.getgid()}"
         write_atomic(files.description_file, info.description_text, mode=0o640)
@@ -181,8 +183,7 @@ def update_app(
             info.description, info.version, app_config.port, settings,
             auto_update=app_config.auto_update, backup_override=app_config.backup_override,
         )
-        new_config = Config(format_version=config.format_version, apps={**config.apps, app: new_app_config})
-        save_config(paths, new_config)
+        new_config = store.put_app_config(app, new_app_config)
 
         try:
             lines.append(docker.compose_up(project).output)
@@ -190,71 +191,73 @@ def update_app(
             lines.append(e.result.output)
             error = f"Die neue Version {info.version} ließ sich nicht starten."
             lines.append(error)
-            return _finish(new_config, app_state, files, lines, error)
+            return _finish(store, app, new_config, app_state, files, lines, error)
 
         url = f"http://127.0.0.1:{app_config.port}{info.description.health_check_path}"
         healthy, message = wait_healthy(url, info.description.health_check_timeout, http)
         lines.append(("Gesund: " if healthy else "Nicht gesund: ") + message)
         error = None if healthy else f"Die neue Version {info.version} läuft, aber der Health-Check antwortet nicht."
-        return _finish(new_config, app_state, files, lines, error)
+        return _finish(store, app, new_config, app_state, files, lines, error)
 
 
-def _finish(config: Config, app_state: AppState, files: AppFiles, lines: list[str],
+def _finish(store: Store, app: str, config: Config, app_state: AppState, files: AppFiles, lines: list[str],
             error: str | None) -> UpdateResult:
     text = "\n".join(line.rstrip("\n") for line in lines) + "\n"
     write_atomic(files.update_log, text.encode("utf-8"), mode=0o640)
     if error:
-        log.error("update of %s: %s", files.root.name, error)
-    return UpdateResult(config, with_changes(app_state, update_error=error), error, text)
+        log.error("update of %s: %s", app, error)
+    app_state = with_changes(app_state, update_error=error)
+    store.put_app_state(app, app_state)
+    return UpdateResult(config, app_state, error, text)
 
 
 def update_tick(
-    paths: Paths,
-    config: Config,
-    state: State,
+    store: Store,
     docker: Docker,
     http: httpx.Client,
     registry: Ghcr,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     locks: AppLocks = LOCKS,
     pull: bool = True,
-) -> tuple[Config, State]:
+) -> None:
     """Called regularly: look for new versions of each app every 6 hours and
     update the apps with automatic updates on. An automatic update never
     asks for settings: if the new version needs new ones, it waits for the
     user and says so."""
-    for app in list(config.apps):
-        app_state = state.apps.get(app, AppState())
-        checked = app_state.versions_checked_at
+    for app in store.config.apps:
+        checked = store.app_state(app).versions_checked_at
         if checked is not None and now() - checked < CHECK_INTERVAL:
             continue
-        app_config = config.apps[app]
+        app_config = store.config.apps[app]
         try:
             versions = available_versions(registry, app_config)
         except UpdateError as e:
-            app_state = with_changes(app_state, versions_checked_at=now(), update_error=str(e))
-        else:
-            latest = versions[0] if versions else None
-            app_state = with_changes(app_state, latest_version=latest, versions_checked_at=now(), update_error=None)
-            if (app_config.auto_update and latest is not None
-                    and version_key(latest) > version_key(app_config.installed_version)):
-                config, app_state = _auto_update(paths, config, app_state, docker, http, app, latest,
-                                                 now, locks, pull)
-        state = State(format_version=state.format_version, apps={**state.apps, app: app_state})
-        save_state(paths, state)
-    return config, state
+            _note(store, locks, app, versions_checked_at=now(), update_error=str(e))
+            continue
+        latest = versions[0] if versions else None
+        _note(store, locks, app, latest_version=latest, versions_checked_at=now(), update_error=None)
+        if (app_config.auto_update and latest is not None
+                and version_key(latest) > version_key(app_config.installed_version)):
+            _auto_update(store, docker, http, app, latest, now, locks, pull)
 
 
-def _auto_update(paths: Paths, config: Config, app_state: AppState, docker: Docker, http: httpx.Client,
-                 app: str, version: str, now: Callable[[], datetime], locks: AppLocks,
-                 pull: bool) -> tuple[Config, AppState]:
+def _note(store: Store, locks: AppLocks, app: str, **changes) -> None:
+    """Change fields of the state of an app. Under the lock of the app, so a
+    backup running meanwhile can't lose its own changes to the state."""
+    with locks.hold(app):
+        store.put_app_state(app, with_changes(store.app_state(app), **changes))
+
+
+def _auto_update(store: Store, docker: Docker, http: httpx.Client, app: str, version: str,
+                 now: Callable[[], datetime], locks: AppLocks, pull: bool) -> None:
     try:
-        plan = prepare_update(paths, config, docker, app, version, pull)
+        plan = prepare_update(store.paths, store.config, docker, app, version, pull)
     except UpdateError as e:
-        return config, with_changes(app_state, update_error=f"Automatisches Update auf {version}: {e}")
+        _note(store, locks, app, update_error=f"Automatisches Update auf {version}: {e}")
+        return
     if plan.new_settings:
         labels = ", ".join(f"„{s.label}“" for s in plan.new_settings)
         message = f"Das automatische Update auf {version} braucht neue Einstellungen ({labels}). Bitte von Hand installieren."
-        return config, with_changes(app_state, update_error=message)
-    result = update_app(paths, config, app_state, docker, http, plan, now=now, locks=locks)
-    return result.config, result.app_state
+        _note(store, locks, app, update_error=message)
+        return
+    update_app(store, docker, http, plan, now=now, locks=locks)
