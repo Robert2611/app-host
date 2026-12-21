@@ -25,9 +25,20 @@ def docker_daemon():
         pytest.fail(f"Docker daemon not reachable: {result.stderr.decode(errors='replace').strip()}")
 
 
+def build_test_app(version: str) -> str:
+    """The test app built locally as version. It is never pushed."""
+    ref = f"{TEST_APP_IMAGE}:{version}"
+    subprocess.run(["docker", "build", "--quiet", "--build-arg", f"TEST_APP_VERSION={version}",
+                    "--tag", ref, str(TEST_APP)], check=True, capture_output=True)
+    return ref
+
+
 @pytest.fixture(scope="session")
 def test_app_image(docker_daemon) -> str:
-    """The test app built locally as v1.0.0. It is never pushed."""
-    ref = f"{TEST_APP_IMAGE}:v1.0.0"
-    subprocess.run(["docker", "build", "--quiet", "--tag", ref, str(TEST_APP)], check=True, capture_output=True)
-    return ref
+    return build_test_app("v1.0.0")
+
+
+@pytest.fixture(scope="session")
+def test_app_image_v2(docker_daemon) -> str:
+    """A second version to update to."""
+    return build_test_app("v1.1.0")

@@ -69,15 +69,16 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 7. Updates
 
-- [ ] Liste der verfügbaren Versionen pro App
-- [ ] Ablauf „Update“: Sperre, Sicherung (Abbruch bei Fehler), pull, prüfen, neue Einstellungen abfragen, starten, Health-Check, `last-update.log`
-- [ ] Hinweis bei älterer Version
-- [ ] Automatisches Update alle 6 Stunden, pro App einstellbar
+- [x] Liste der verfügbaren Versionen pro App
+- [x] Ablauf „Update“: Sperre, Sicherung (Abbruch bei Fehler), pull, prüfen, neue Einstellungen abfragen, starten, Health-Check, `last-update.log`
+- [x] Hinweis bei älterer Version
+- [x] Automatisches Update alle 6 Stunden, pro App einstellbar
 
 **Fertig, wenn:** der Integrationstest die Test-App von einer ersten auf eine zweite Version aktualisiert, die Sicherung davor im NAS-Ordner liegt und das Protokoll das Ergebnis zeigt.
 
 ## 8. Statusdatei und Warnung
 
+- [ ] Planer-Schleife: `backup_tick` jede Minute, `update_tick` regelmäßig. Konfiguration und Zustand liegen in einem gemeinsamen Objekt mit Sperre, damit Planer und Aktionen aus der Oberfläche (Update, Sichern per Knopf) sich nichts überschreiben
 - [ ] Planer: jede Minute `status/status.json` pro App
 - [ ] `warning.js` im Client-Wheel, mit Beispielseite
 - [ ] Ältere Formatversionen weiter schreiben (Mechanismus vorhanden, auch wenn es nur Version 1 gibt)

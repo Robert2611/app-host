@@ -144,9 +144,9 @@ Meldungen an den Nutzer (`AddAppError`) sind deutsch, weil die Oberfläche sie a
 2. Kopie mit der Online-Backup-API von SQLite (`sqlite3.Connection.backup`) direkt auf dem Host in eine temporäre lokale Datei im Ordner der App (nicht im Datenordner). Das ist sicher, während der Container schreibt, weil beide auf derselben lokalen Platte arbeiten. Die Verbindung ist `query_only` und macht beim Schließen keinen Checkpoint: `app-host` verändert die laufende Datenbank nicht. SQLite öffnet nie eine Datei auf dem NAS.
 3. `PRAGMA integrity_check` auf der Kopie.
 4. SHA-256 der Kopie. Ist sie gleich wie bei der letzten Sicherung, wird nichts abgelegt, und der Zustand gilt als gesichert. Das fängt Schreibzugriffe ohne Datenänderung ab, etwa einen Checkpoint.
-5. Wenn `export_command` gesetzt ist: mit `docker exec` ausführen und die Ausgabe als JSON prüfen. Schlägt der Export fehl, wird die Datenbank trotzdem gesichert und der Fehler angezeigt.
+5. Wenn `export_command` gesetzt ist: mit `docker exec` ausführen und die Ausgabe als JSON prüfen. Schlägt der Export fehl, wird die Datenbank trotzdem gesichert und der Fehler angezeigt. Der Exportfehler steht getrennt vom Sicherungsfehler: Die Sicherung ist gelungen, also gilt für spätere Änderungen weiter die Regel der App und kein neuer Versuch nach 15 Minuten.
 6. Dateien unter temporärem Namen aufs NAS schreiben, `fsync`, danach umbenennen. Ein vorhandener Name wird nie überschrieben (dann `_2`, `_3` …). Zum Schluss einen Eintrag in `backups.log`; die Datei wird dafür als Ganzes über eine temporäre Datei neu geschrieben, damit nie eine halbe Zeile entsteht.
-7. Bei einem Fehler: Fehler in `state.json` und in der Statusdatei, neuer Versuch nach 15 Minuten.
+7. Bei einem Fehler: Fehler in `state.json` und in der Statusdatei, neuer Versuch nach 15 Minuten. Bricht eine Sicherung ab, nachdem die Datei schon auf dem NAS liegt, aber bevor sie in `backups.log` steht, bleibt die Datei liegen. Sie wird nie gelöscht oder überschrieben; „Prüfen“ meldet sie als „fehlt in backups.log“, und der nächste Versuch legt eine neue Datei an.
 
 Grundlage ist der erprobte Sicherungscode der Finanzprognose (`app/backup.py`, `app/backup_verify.py`), angepasst an mehrere Apps.
 
@@ -154,15 +154,20 @@ Grundlage ist der erprobte Sicherungscode der Finanzprognose (`app/backup.py`, `
 
 ## Update
 
-1. Sperre der App setzen.
-2. Sichern. Schlägt die Sicherung fehl, bricht das Update ab.
-3. `docker pull` der gewählten Version.
-4. `app.yaml` und `compose.yml` aus dem neuen Image entnehmen und prüfen. Neue Einstellungen in `settings` werden in der Oberfläche abgefragt, bevor es weitergeht.
-5. `docker compose up -d`.
-6. Health-Check abfragen, bis er antwortet oder die Zeitgrenze abläuft.
-7. Ergebnis und gesamte Ausgabe in `last-update.log`, neue Version in `config.json`.
+Zwei Schritte wie beim Aufnehmen (`updates.py`):
 
-Es gibt kein Zurückrollen. Ist die gewählte Version älter als die installierte, zeigt die Oberfläche vorher einen Hinweis.
+1. **Vorbereiten** (ohne Sperre, ändert nichts an der App): `docker pull` der gewählten Version, `app.yaml` und `compose.yml` aus dem Image entnehmen und prüfen. Name und Image müssen zur App passen. Einstellungen, die die neue Version deklariert und die in der `.env` noch fehlen, fragt die Oberfläche ab. Ist die gewählte Version älter als die installierte, zeigt sie vorher einen Hinweis.
+2. **Ausführen:**
+   1. Sperre der App setzen; läuft gerade eine Sicherung, wartet das Update auf sie.
+   2. Sichern (Grund `update`). Schlägt die Sicherung fehl, bricht das Update ab, und die App bleibt unverändert.
+   3. `app.yaml`, `compose.yml` und `.env` der neuen Version schreiben. Vorhandene Einstellungen bleiben, neue kommen dazu. Neue Version in `config.json`; automatisches Update und eigene Sicherungsregel bleiben.
+   4. `docker compose up -d`.
+   5. Health-Check abfragen, bis er antwortet oder die Zeitgrenze abläuft.
+   6. Ergebnis und gesamte Ausgabe in `last-update.log`, Fehler in `state.json`.
+
+Es gibt kein Zurückrollen: Ab Schritt 3 gilt die neue Version, auch wenn sie nicht startet oder nicht gesund wird. Das Protokoll und der Fehler sagen warum; der Weg zurück ist ein Update auf die vorherige Version.
+
+**Automatisch:** Alle 6 Stunden fragt `app-host` pro App die Versionen auf ghcr.io ab und merkt sich die neueste in `state.json`. Ist das automatische Update der App an und die neueste Version neuer als die installierte, läuft das Update. Braucht die neue Version neue Einstellungen, wartet es und zeigt einen Hinweis; die Oberfläche installiert es dann von Hand. Auf ältere Versionen geht es nie automatisch.
 
 ## Statusdatei
 
@@ -226,13 +231,15 @@ Nach dem Muster von BarBot4:
 src/app_host/
   main.py                FastAPI-App, Start, --check-start
   scheduler.py           Planer
-  apps.py                Aufnehmen, Update, Einstellungen
+  apps.py                Aufnehmen, Einstellungen
   commands.py            externe Befehle, nur als Argumentliste
   docker.py              Schnittstelle zu docker / docker compose
   health.py              Health-Check abwarten
   registry.py            Versionen von ghcr.io, Releases von GitHub
   backup_rules.py        Änderungen erkennen, wann eine Sicherung fällig ist
   backup.py              Sicherung, Prüfen, Liste der Sicherungen
+  updates.py             Versionen, Update, automatisches Update
+  locks.py               eine Aktion pro App gleichzeitig
   status.py              Statusdateien schreiben
   config.py              config.json
   state.py               state.json

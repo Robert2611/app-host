@@ -141,6 +141,16 @@ def env_file_text(info: ImageInfo, files: AppFiles, port: int, values: Mapping[s
     return "".join(f"{name}='{value}'\n" for name, value in entries.items())
 
 
+def read_env_values(path) -> dict[str, str]:
+    """The values in a .env written by env_file_text()."""
+    values = {}
+    for line in path.read_text("utf-8").splitlines():
+        name, sep, value = line.partition("=")
+        if sep and len(value) >= 2 and value[0] == value[-1] == "'":
+            values[name] = value[1:-1]
+    return values
+
+
 def compose_project(name: str, files: AppFiles) -> ComposeProject:
     return ComposeProject(name, files.compose_file, files.env_file)
 

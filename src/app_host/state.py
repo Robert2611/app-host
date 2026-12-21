@@ -36,8 +36,16 @@ class AppState(BaseModel):
     last_backup_file: str | None = None
     # daily rule: when the run of a day was last made (with or without a backup)
     last_scheduled_run_at: datetime | None = None
+    # a backup failed and the changes are still unsaved; retried after 15 minutes
     last_error: str | None = None
     last_error_at: datetime | None = None
+    # the database was backed up, but its JSON export failed; shown, not retried
+    export_error: str | None = None
+    # newest release on ghcr.io and when it was last looked up
+    latest_version: str | None = None
+    versions_checked_at: datetime | None = None
+    # looking up versions or an automatic update failed
+    update_error: str | None = None
 
 
 def with_changes(state: AppState, **changes) -> AppState:
