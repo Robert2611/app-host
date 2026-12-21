@@ -23,3 +23,37 @@ class Paths:
 
     def app_dir(self, app_name: str) -> Path:
         return self.state_dir / "apps" / app_name
+
+    def app_files(self, app_name: str) -> "AppFiles":
+        return AppFiles(self.app_dir(app_name))
+
+
+@dataclass(frozen=True)
+class AppFiles:
+    """The files of one app below /var/lib/app-host/apps/<app>/."""
+
+    root: Path
+
+    @property
+    def description_file(self) -> Path:
+        return self.root / "app.yaml"
+
+    @property
+    def compose_file(self) -> Path:
+        return self.root / "compose.yml"
+
+    @property
+    def env_file(self) -> Path:
+        return self.root / ".env"
+
+    @property
+    def data_dir(self) -> Path:
+        return self.root / "data"
+
+    @property
+    def status_dir(self) -> Path:
+        return self.root / "status"
+
+    @property
+    def update_log(self) -> Path:
+        return self.root / "last-update.log"

@@ -45,6 +45,25 @@ class AppConfig(BaseModel):
                 raise ValueError(str(e)) from None
         return value
 
+    @classmethod
+    def from_description(
+        cls,
+        description: AppDescription,
+        version: str,
+        port: int,
+        values: Mapping[str, str],
+        auto_update: bool = False,
+    ) -> "AppConfig":
+        """The way to create the configuration of an app: settings always go
+        through public_settings(), so secret ones never reach config.json."""
+        return cls(
+            image=description.image,
+            installed_version=version,
+            port=port,
+            auto_update=auto_update,
+            settings=public_settings(description, values),
+        )
+
     def backup_rule(self, description: AppDescription) -> BackupRule:
         """The override from the UI wins over the rule in app.yaml."""
         if self.backup_override is None:

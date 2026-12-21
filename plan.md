@@ -47,11 +47,10 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 5. App aufnehmen
 
-- [ ] Ablauf „App aufnehmen“ aus `architecture.md`: Image ziehen, `app.yaml` und `compose.yml` entnehmen und prüfen, Einstellungen in `.env`, Ordner mit den richtigen Rechten, starten, Health-Check
-- [ ] Ungültige Beschreibungsdatei oder unbekannte `format_version` wird abgelehnt
-
-- [ ] `AppConfig` entsteht nur über eine Fabrik aus Beschreibungsdatei und Werten, die `public_settings()` immer anwendet (Nit aus #3)
-- [ ] Rechte des Datenordners nach `architecture.md` (Integrationstest nutzt bis dahin 0777)
+- [x] Ablauf „App aufnehmen“ aus `architecture.md`: Image ziehen, `app.yaml` und `compose.yml` entnehmen und prüfen, Einstellungen in `.env`, Ordner mit den richtigen Rechten, starten, Health-Check
+- [x] Ungültige Beschreibungsdatei oder unbekannte `format_version` wird abgelehnt
+- [x] `AppConfig` entsteht nur über eine Fabrik aus Beschreibungsdatei und Werten, die `public_settings()` immer anwendet (Nit aus #3)
+- [x] Rechte des Datenordners nach `architecture.md`: Container laufen als Benutzer `app-host`, das Feld `user` in `app.yaml` entfällt
 
 **Fertig, wenn:** der Integrationstest die Test-App über `app-host` aufnimmt und sie läuft.
 

@@ -10,7 +10,6 @@
     "title",
     "image",
     "default_port",
-    "user",
     "database",
     "health_check"
   ],
@@ -38,11 +37,6 @@
       "type": "integer",
       "minimum": 1024,
       "maximum": 65535
-    },
-    "user": {
-      "description": "UID:GID the container runs as",
-      "type": "string",
-      "pattern": "^[1-9][0-9]*:[1-9][0-9]*$"
     },
     "database": {
       "description": "SQLite file, relative to the data folder of the app",

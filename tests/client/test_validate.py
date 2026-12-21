@@ -9,7 +9,6 @@ name: brau-app
 title: Brau-App
 image: ghcr.io/robert2611/brau-app
 default_port: 8081
-user: "1000:1000"
 database: brau.sqlite3
 health_check:
   path: /health

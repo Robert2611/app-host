@@ -55,7 +55,6 @@ class AppDescription:
     title: str
     image: str
     default_port: int
-    user: str
     database: PurePosixPath
     health_check_path: str
     health_check_timeout: timedelta
@@ -180,7 +179,6 @@ def _build(data: Mapping) -> AppDescription:
         title=data["title"],
         image=data["image"],
         default_port=data["default_port"],
-        user=data["user"],
         database=PurePosixPath(data["database"]),
         health_check_path=health["path"],
         health_check_timeout=parse_duration(health["timeout"]) if "timeout" in health else DEFAULT_HEALTH_TIMEOUT,

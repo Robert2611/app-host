@@ -1,6 +1,7 @@
 """Starts the test app with real Docker through DockerCli, as app-host will."""
 
 import json
+import os
 import socket
 from datetime import timedelta
 
@@ -21,7 +22,7 @@ def free_port() -> int:
 @pytest.fixture
 def project(tmp_path, test_app_image):
     """Folders and files of the test app as app-host lays them out. The
-    permissions of the data folder are only set up properly in step 5."""
+    container runs as the user running the tests, as it runs as app-host."""
     docker = DockerCli()
     files = docker.read_files(test_app_image, ["/app-host/app.yaml", "/app-host/compose.yml"])
     description = parse_description_text(files["/app-host/app.yaml"].decode())
@@ -30,14 +31,13 @@ def project(tmp_path, test_app_image):
     data_dir, status_dir = app_dir / "data", app_dir / "status"
     for folder in (data_dir, status_dir):
         folder.mkdir(parents=True)
-        folder.chmod(0o777)
     compose_file = app_dir / "compose.yml"
     compose_file.write_bytes(files["/app-host/compose.yml"])
     port = free_port()
     env_file = app_dir / ".env"
     env_file.write_text("\n".join([
         f"APP_IMAGE={test_app_image}",
-        f"APP_USER={description.user}",
+        f"APP_USER={os.getuid()}:{os.getgid()}",
         f"APP_PORT={port}",
         f"APP_DATA_DIR={data_dir}",
         f"APP_STATUS_DIR={status_dir}",
