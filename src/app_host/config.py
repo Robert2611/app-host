@@ -53,6 +53,7 @@ class AppConfig(BaseModel):
         port: int,
         values: Mapping[str, str],
         auto_update: bool = False,
+        backup_override: dict | None = None,
     ) -> "AppConfig":
         """The way to create the configuration of an app: settings always go
         through public_settings(), so secret ones never reach config.json."""
@@ -61,6 +62,7 @@ class AppConfig(BaseModel):
             installed_version=version,
             port=port,
             auto_update=auto_update,
+            backup_override=backup_override,
             settings=public_settings(description, values),
         )
 

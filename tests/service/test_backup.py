@@ -159,7 +159,8 @@ def test_failed_export_keeps_the_database_backup(target, result, message):
     state, outcome = run(with_export(target), docker=docker)
     assert outcome.result == "created"
     assert message in outcome.error
-    assert state.last_error == outcome.error
+    assert state.export_error == outcome.error
+    assert state.last_error is None  # a failed export is no failed backup: no retry
     assert state.first_unsaved_change_at is None
     [entry] = list_backups(target.nas_dir)
     assert entry["export_file"] is None
@@ -306,3 +307,22 @@ def test_tick_with_an_unreadable_description(paths, installed):
     files.description_file.write_text("format_version: 99\n")
     state = tick(paths, config, State(), T0)
     assert "Beschreibungsdatei" in state.apps["brau-app"].last_error
+
+
+def test_a_failing_export_does_not_bypass_the_rule(paths, installed):
+    """A failed export is shown, but the database backup succeeded: later
+    changes still wait for the rule instead of being retried after 15 minutes."""
+    config, files = installed
+    files.description_file.write_text(DESCRIPTION + "export_command: [python, /app/export.py]\n")
+    docker = FakeDocker(exec_results={EXPORT: CommandResult(EXPORT, 1, b"", b"Traceback")})
+    state = tick(paths, config, State(), T0, docker)
+    state = tick(paths, config, state, T0 + timedelta(minutes=60), docker)
+    assert len(list_backups(paths.nas_app_dir("brau-app"))) == 1
+    assert "Exit-Code 1" in state.apps["brau-app"].export_error
+
+    make_db(files.data_dir / "brau.sqlite3", rows=2)
+    state = tick(paths, config, state, T0 + timedelta(minutes=70), docker)
+    state = tick(paths, config, state, T0 + timedelta(minutes=90), docker)
+    assert len(list_backups(paths.nas_app_dir("brau-app"))) == 1  # quiet hour not over
+    state = tick(paths, config, state, T0 + timedelta(minutes=130), docker)
+    assert len(list_backups(paths.nas_app_dir("brau-app"))) == 2
