@@ -113,6 +113,18 @@ def parse_description(data) -> AppDescription:
     return _build(data)
 
 
+def parse_backup_rule(data) -> BackupRule:
+    """Check a backup rule on its own, in the same form as the backup field
+    of app.yaml. app-host uses it for the rule set in its UI. Raises
+    DescriptionError."""
+    issues = _backup_issues(data)
+    if not issues:
+        issues = _semantic_issues({"database": "x", "backup": data})
+    if issues:
+        raise DescriptionError(issues)
+    return _build_backup(data)
+
+
 def _schema_issues(data: Mapping) -> list[Issue]:
     issues = []
     for error in validator("app").iter_errors(data):

@@ -1,7 +1,7 @@
 """Shared code for apps that app-host manages: the description file app.yaml,
 the status file status.json and the validator for the CI of an app."""
 
-from .description import AppDescription, BackupRule, DescriptionError, Setting, load_description, parse_description
+from .description import AppDescription, BackupRule, DescriptionError, Setting, load_description, parse_backup_rule, parse_description
 from .status import Problem, StatusFile, StatusView, read_status
 
 __all__ = [
@@ -13,6 +13,7 @@ __all__ = [
     "StatusFile",
     "StatusView",
     "load_description",
+    "parse_backup_rule",
     "parse_description",
     "read_status",
 ]

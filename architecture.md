@@ -66,7 +66,10 @@ Wie `app-host` die Anforderungen aus [`specification.md`](specification.md) umse
 - `secrets.env` wird **nicht** gesichert. Beim Neuaufbau trägt das Installationsskript die Zugangsdaten neu ein (aus dem Passwort-Manager).
 - `.env` einer App enthält die Zugangsdaten der App. Darum sichert `app-host` nur die Einstellungen ohne Zugangsdaten in `config.json`.
 - `state.json` hält pro App die Zeitpunkte der ersten und letzten ungesicherten Änderung, die zuletzt gesehene Änderungszeit und Größe der Datenbankdateien, die Prüfsumme der letzten Sicherung und den letzten Fehler. Damit läuft die Sicherungsregel nach einem Neustart weiter.
-- Alle Dateien schreibt `app-host` unter einem temporären Namen und benennt sie dann um.
+- Alle Dateien schreibt `app-host` unter einem temporären Namen im selben Ordner und benennt sie dann um (mit `fsync` von Datei und Ordner).
+- `secrets.env` schreibt nur `install.sh`; `app-host` liest sie nur. Fehlermeldungen dazu enthalten nie einen Wert.
+- Ist `config.json` kaputt, startet `app-host` nicht und lässt die Datei unverändert, statt mit einer leeren Konfiguration die Apps zu vergessen.
+- Ist `state.json` kaputt, wird sie als `state.json.broken-<zeit>` beiseitegelegt und `app-host` startet mit leerem Zustand. Eine App ohne Zustand gilt als ungesichert und wird bald gesichert.
 
 ---
 
@@ -221,7 +224,11 @@ src/app_host/
   registry.py            Versionen von ghcr.io, Releases von GitHub
   backup.py              Sicherung, Prüfen, Änderungen erkennen
   status.py              Statusdateien schreiben
-  config.py              config.json, state.json, secrets.env
+  config.py              config.json
+  state.py               state.json
+  credentials.py         secrets.env lesen
+  files.py               Dateien über temporäre Datei und Umbenennen schreiben
+  paths.py               Verzeichnisse auf der VM (in Tests eigene)
   self_update.py
   static/                Frontend
 client/

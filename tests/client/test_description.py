@@ -169,3 +169,13 @@ def test_missing_file(tmp_path: Path):
     with pytest.raises(DescriptionError) as error:
         load_description(tmp_path / "app.yaml")
     assert str(error.value).startswith("cannot read")
+
+
+def test_parse_backup_rule_on_its_own():
+    from app_host_client import parse_backup_rule
+
+    assert parse_backup_rule({"schedule": "daily", "time": "03:00"}) == BackupRule("daily", time="03:00")
+    with pytest.raises(DescriptionError, match="quiet must not be longer"):
+        parse_backup_rule({"schedule": "on_change", "quiet": "5h", "max_delay": "1h"})
+    with pytest.raises(DescriptionError, match="backup.schedule"):
+        parse_backup_rule({"schedule": "weekly"})
