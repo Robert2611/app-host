@@ -28,12 +28,21 @@ class AppState(BaseModel):
 
     first_unsaved_change_at: datetime | None = None
     last_change_at: datetime | None = None
-    # file name (<db>, <db>-wal) -> last seen stamp
-    db_files: dict[str, FileStamp] = Field(default_factory=dict)
+    # file name (<db>, <db>-wal) -> last seen stamp; None: never looked yet,
+    # which counts as an unsaved change (after a fresh start or a lost state)
+    db_files: dict[str, FileStamp] | None = None
     last_backup_at: datetime | None = None
     last_backup_sha256: str | None = None
+    last_backup_file: str | None = None
+    # daily rule: when the run of a day was last made (with or without a backup)
+    last_scheduled_run_at: datetime | None = None
     last_error: str | None = None
     last_error_at: datetime | None = None
+
+
+def with_changes(state: AppState, **changes) -> AppState:
+    """A copy of state with changes, checked like a new AppState."""
+    return AppState.model_validate({**state.model_dump(), **changes})
 
 
 class State(BaseModel):

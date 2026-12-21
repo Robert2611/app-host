@@ -54,9 +54,9 @@ Wie `app-host` die Anforderungen aus [`specification.md`](specification.md) umse
 /mnt/app-backup/                    NAS-Freigabe (CIFS, eingebunden über /etc/fstab)
   .nas-marker
   <app>/
-    <timestamp>_<version>.sqlite3
+    <timestamp>_<version>.sqlite3   z. B. 20261221T120000Z_v1.2.0.sqlite3 (UTC)
     <timestamp>_<version>.json      nur wenn die App einen Export-Befehl hat
-    backups.log                     JSON Lines: Datei, SHA-256, Version, Image-Digest, Zeitpunkt
+    backups.log                     JSON Lines: Datei, SHA-256, Größe, Version, Image, Digest, Zeitpunkt, Anlass
   app-host/
     <timestamp>_config.json
     backups.log
@@ -126,7 +126,8 @@ Meldungen an den Nutzer (`AddAppError`) sind deutsch, weil die Oberfläche sie a
 
 ## Änderungen erkennen
 
-- Jede Minute vergleicht `app-host` Änderungszeit und Größe von `<db>` und `<db>-wal` mit dem letzten Stand in `state.json`. Reines Lesen ändert beides nicht.
+- Jede Minute vergleicht `app-host` Änderungszeit und Größe von `<db>` und `<db>-wal` mit dem letzten Stand in `state.json`. Reines Lesen ändert beides nicht. Eine leere WAL-Datei zählt als nicht vorhanden, denn schon das Öffnen der Datenbank kann sie anlegen.
+- Hat `app-host` noch nie hingesehen (neu gestartet ohne Zustand), zählt das als Änderung.
 - Die erste Änderung nach einer Sicherung setzt „erste ungesicherte Änderung“. Jede Änderung setzt „letzte Änderung“.
 - Die App muss dafür nichts tun.
 
@@ -134,17 +135,17 @@ Meldungen an den Nutzer (`AddAppError`) sind deutsch, weil die Oberfläche sie a
 
 **Wann** (pro App nach ihrer Regel, Überschreibung aus `config.json` vor Standard aus `app.yaml`):
 - `on_change`: wenn „letzte Änderung“ länger als `quiet` her ist oder „erste ungesicherte Änderung“ länger als `max_delay`.
-- `daily`: zur eingestellten Uhrzeit, wenn es eine ungesicherte Änderung gibt. Nach einem Ausfall zur Uhrzeit wird sie nachgeholt.
+- `daily`: zur eingestellten Uhrzeit (Ortszeit der VM), wenn es eine ungesicherte Änderung gibt. Der Lauf des Tages gilt auch ohne Änderung als erledigt; eine spätere Änderung wartet bis zum nächsten Tag. War die VM zur Uhrzeit aus, wird der Lauf am selben Tag nachgeholt.
 - `manual`: nie geplant.
 - Immer: vor jedem Update und per Knopf.
 
 **Wie:**
 1. Marker-Datei auf dem NAS prüfen. Fehlt sie, Fehler „NAS nicht eingebunden“ und Abbruch.
-2. Kopie mit der Online-Backup-API von SQLite (`sqlite3.Connection.backup`) direkt auf dem Host in eine temporäre lokale Datei. Das ist sicher, während der Container schreibt, weil beide auf derselben lokalen Platte arbeiten.
+2. Kopie mit der Online-Backup-API von SQLite (`sqlite3.Connection.backup`) direkt auf dem Host in eine temporäre lokale Datei im Ordner der App (nicht im Datenordner). Das ist sicher, während der Container schreibt, weil beide auf derselben lokalen Platte arbeiten. Die Verbindung ist `query_only` und macht beim Schließen keinen Checkpoint: `app-host` verändert die laufende Datenbank nicht. SQLite öffnet nie eine Datei auf dem NAS.
 3. `PRAGMA integrity_check` auf der Kopie.
 4. SHA-256 der Kopie. Ist sie gleich wie bei der letzten Sicherung, wird nichts abgelegt, und der Zustand gilt als gesichert. Das fängt Schreibzugriffe ohne Datenänderung ab, etwa einen Checkpoint.
-5. Wenn `export_command` gesetzt ist: mit `docker exec` ausführen und die Ausgabe als JSON prüfen.
-6. Dateien unter temporärem Namen aufs NAS schreiben, danach umbenennen. Zum Schluss einen Eintrag in `backups.log` anhängen.
+5. Wenn `export_command` gesetzt ist: mit `docker exec` ausführen und die Ausgabe als JSON prüfen. Schlägt der Export fehl, wird die Datenbank trotzdem gesichert und der Fehler angezeigt.
+6. Dateien unter temporärem Namen aufs NAS schreiben, `fsync`, danach umbenennen. Ein vorhandener Name wird nie überschrieben (dann `_2`, `_3` …). Zum Schluss einen Eintrag in `backups.log`; die Datei wird dafür als Ganzes über eine temporäre Datei neu geschrieben, damit nie eine halbe Zeile entsteht.
 7. Bei einem Fehler: Fehler in `state.json` und in der Statusdatei, neuer Versuch nach 15 Minuten.
 
 Grundlage ist der erprobte Sicherungscode der Finanzprognose (`app/backup.py`, `app/backup_verify.py`), angepasst an mehrere Apps.
@@ -230,7 +231,8 @@ src/app_host/
   docker.py              Schnittstelle zu docker / docker compose
   health.py              Health-Check abwarten
   registry.py            Versionen von ghcr.io, Releases von GitHub
-  backup.py              Sicherung, Prüfen, Änderungen erkennen
+  backup_rules.py        Änderungen erkennen, wann eine Sicherung fällig ist
+  backup.py              Sicherung, Prüfen, Liste der Sicherungen
   status.py              Statusdateien schreiben
   config.py              config.json
   state.py               state.json
