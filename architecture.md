@@ -7,7 +7,8 @@ Wie `app-host` die Anforderungen aus [`specification.md`](specification.md) umse
 # Technik
 
 - **Python 3.13**, das Python von Debian 13. Auch das gemeinsame Paket setzt 3.13 voraus; Apps, die es nutzen, bauen ihr Image mit Python 3.13 oder neuer.
-- **Backend:** FastAPI mit uvicorn. Pydantic beschreibt Konfiguration, Beschreibungsdatei und Statusdatei.
+- **Backend:** FastAPI mit uvicorn. Pydantic beschreibt Konfiguration und API.
+- **Formate:** Beschreibungsdatei und Statusdatei sind als JSON Schema beschrieben und werden mit `jsonschema` geprüft. Code und Schemas dazu liegen nur im gemeinsamen Paket `app-host-client`; der Dienst hängt davon ab und nutzt sie. So gibt es den Vertrag nur einmal.
 - **Frontend:** statisches HTML und JavaScript ohne Framework und ohne Build-Schritt, wie bei der Finanzprognose. Das Backend liefert es mit aus.
 - **Sprache:** Code, Kommentare, Datei-, Feld- und Befehlsnamen sind englisch. Nur die Texte der Oberfläche sind deutsch.
 - **Docker:** Die Container steuert `app-host` über die CLI `docker compose`, nicht über ein SDK. Jeder Schritt lässt sich bei der Fehlersuche genauso von Hand ausführen.
@@ -97,7 +98,9 @@ backup:                      # optional, Standard: on_change, 1h, 4h
   max_delay: 4h
 ```
 
-- Das JSON Schema dazu liegt in `schemas/app.schema.json`. Es ist der Vertrag und gilt unabhängig von der Sprache der App.
+- Statt `on_change` geht auch `schedule: daily` mit `time: "03:00"` oder `schedule: manual`. Uhrzeiten in Anführungszeichen schreiben: YAML liest `3:30` sonst als Zahl.
+- Das JSON Schema dazu liegt in `client/app_host_client/schemas/app.schema.json`. Es ist der Vertrag und gilt unabhängig von der Sprache der App.
+- Unbekannte Felder sind ein Fehler, damit Tippfehler auffallen. Namen in `settings` dürfen nicht mit `APP_` beginnen, die sind für `app-host` reserviert. `database` muss im Datenordner bleiben.
 - `compose.yml` liegt im Image unter `/app-host/compose.yml`. Es nutzt die Variablen `APP_PORT`, `APP_DATA_DIR`, `APP_STATUS_DIR`, `APP_IMAGE` und `APP_USER`, die `app-host` setzt.
 - `app-host` lehnt eine Beschreibungsdatei mit unbekannter `format_version` oder Fehlern gegen das Schema verständlich ab, mit Feld und Grund.
 
@@ -175,7 +178,7 @@ Jede Minute schreibt `app-host` pro App `status/status.json`:
 
 - Ist `written_at` älter als 10 Minuten oder fehlt die Datei, zeigt die App „`app-host` nicht erreichbar“.
 - Ändert sich das Format, schreibt `app-host` zusätzlich die alte Version als `status.v<n>.json` weiter, bis keine App sie mehr braucht.
-- Schema: `schemas/status.schema.json`.
+- Schema: `client/app_host_client/schemas/status.schema.json`.
 
 ## Selbst-Update
 
@@ -224,12 +227,11 @@ src/app_host/
 client/
   pyproject.toml         eigenes Wheel app-host-client, ohne FastAPI
   app_host_client/
-    status.py            Statusdatei lesen, Zustand für die Anzeige
+    description.py       Beschreibungsdatei lesen und prüfen
+    status.py            Statusdatei schreiben/lesen, Zustand für die Anzeige
     validate.py          Prüfwerkzeug: app-host-validate <app.yaml>
+    schemas/             JSON Schema von app.yaml und status.json (der Vertrag)
     static/warning.js    Warnungs-Komponente
-schemas/
-  app.schema.json
-  status.schema.json
 deploy/
   install.sh
   app-host.service
@@ -242,7 +244,7 @@ tests/
 ```
 
 - Das gemeinsame Paket `app-host-client` ist ein eigenes, kleines Wheel. Die Apps installieren damit weder den Dienst noch FastAPI.
-- Die Schemas liegen in beiden Wheels, damit Dienst und Prüfwerkzeug dieselben Regeln anwenden.
+- Der Dienst hängt von `app-host-client` ab und nutzt dessen Schemas, `description.py` und `status.py`. Dienst und Prüfwerkzeug wenden so dieselben Regeln an. `install.sh` installiert beide Wheels desselben Release.
 - `warning.js` liest die Statusdatei nicht selbst. Die App reicht den Zustand aus ihrem Backend durch, zum Beispiel über einen eigenen Endpunkt. Apps ohne Python liefern dafür dieselben Felder wie `app_host_client.status`.
 
 ---

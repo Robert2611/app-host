@@ -23,7 +23,8 @@ Only these block the merge:
 1. **Correctness bugs** in the change: wrong behaviour, crashes, data loss,
    race conditions, resource leaks, broken error handling. Describe a concrete
    input or situation that goes wrong.
-2. **Contract breakage:** a change to a format in `schemas/` (description file
+2. **Contract breakage:** a change to a format in `client/app_host_client/schemas/`
+   (description file
    `app.yaml`, status file `status.json`) without a new `format_version`, the
    old status format no longer written while apps may still read it, or the
    service and `app_host_client` disagreeing about a format.

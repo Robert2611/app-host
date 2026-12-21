@@ -9,7 +9,11 @@ dynamic = ["version"]
 description = "Manages updates and backups of self-hosted Docker apps on a VM"
 authors = [{ name = "Robert2611" }]
 requires-python = ">=3.13"
-dependencies = []
+# the contract with the apps (schemas, description file, status file) lives
+# in app-host-client; both wheels of a release carry the same version
+dependencies = [
+    "app-host-client",
+]
 
 [project.optional-dependencies]
 dev = ["pytest", "build"]

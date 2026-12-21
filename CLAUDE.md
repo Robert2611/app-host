@@ -14,7 +14,9 @@ Runs directly as a systemd service, not as a container, with a web UI on port 80
 - `src/app_host/`: the service (package `app-host`)
 - `client/app_host_client/`: shared code for the apps (package `app-host-client`,
   its own wheel, no dependency on the service or FastAPI)
-- `schemas/`: JSON Schemas of `app.yaml` and `status.json`, the contract with the apps
+- `client/app_host_client/schemas/`: JSON Schemas of `app.yaml` and `status.json`,
+  the contract with the apps. The service depends on `app-host-client` and uses its
+  code for both formats instead of keeping its own.
 - `tests/`: pytest suite for both packages
 
 ## Development
@@ -37,7 +39,7 @@ A tag `v<x.y.z>` is a release.
   `refactor:`, `docs:`, `chore:`, `ci:`, `test:`).
 - Every step of `plan.md` ends with green CI. A new kind of check goes into
   `.github/workflows/ci.yml`.
-- Changing a format in `schemas/` is a contract change: bump its
+- Changing a format in `client/app_host_client/schemas/` is a contract change: bump its
   `format_version` and keep writing the old status format (see `architecture.md`).
 - Docker commands are always argument lists, never shell strings. Values from
   images, tags or logs are rendered as text in the UI, never as HTML.
