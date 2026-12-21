@@ -18,11 +18,11 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 2. Schnittstelle zu den Apps
 
-- [ ] `schemas/app.schema.json` und `schemas/status.schema.json` (`format_version: 1`)
-- [ ] Pydantic-Modelle im Dienst, passend zu den Schemas
-- [ ] `app_host_client.validate` mit dem Befehl `app-host-validate <app.yaml>`: verständliche Meldung mit Feld und Grund
-- [ ] `app_host_client.status`: Statusdatei lesen, Alter prüfen, Zustand für die Anzeige (ok, Sicherung fehlgeschlagen, NAS nicht eingebunden, neuere Version, `app-host` nicht erreichbar)
-- [ ] Tests mit gültigen und ungültigen Beispielen, auch den Beispielen aus `architecture.md`
+- [x] `app.schema.json` und `status.schema.json` (`format_version: 1`) im Client-Paket
+- [x] Der Dienst hängt vom Client-Paket ab und nutzt dessen Schemas und Modelle, statt eigene zu pflegen
+- [x] `app_host_client.validate` mit dem Befehl `app-host-validate <app.yaml>`: verständliche Meldung mit Feld und Grund
+- [x] `app_host_client.status`: Statusdatei lesen, Alter prüfen, Zustand für die Anzeige (ok, Sicherung fehlgeschlagen, NAS nicht eingebunden, neuere Version, `app-host` nicht erreichbar)
+- [x] Tests mit gültigen und ungültigen Beispielen, auch den Beispielen aus `architecture.md`
 
 **Fertig, wenn:** eine App das Client-Wheel installieren, ihre `app.yaml` in der CI prüfen und eine Statusdatei auswerten kann.
 

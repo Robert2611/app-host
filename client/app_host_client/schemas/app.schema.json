@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Robert2611/app-host/schemas/app.schema.json",
+  "title": "app-host description file (app.yaml), format version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format_version",
+    "name",
+    "title",
+    "image",
+    "default_port",
+    "user",
+    "database",
+    "health_check"
+  ],
+  "properties": {
+    "format_version": {
+      "const": 1
+    },
+    "name": {
+      "description": "Identifier of the app: folder names on the VM and on the NAS",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,39}$"
+    },
+    "title": {
+      "description": "Name shown in the UI",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "image": {
+      "description": "Image without tag, e.g. ghcr.io/robert2611/brau-app",
+      "type": "string",
+      "pattern": "^ghcr\\.io(/[a-z0-9]+([._-][a-z0-9]+)*)+$"
+    },
+    "default_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
+    },
+    "user": {
+      "description": "UID:GID the container runs as",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*:[1-9][0-9]*$"
+    },
+    "database": {
+      "description": "SQLite file, relative to the data folder of the app",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+    },
+    "health_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9._~/-]*$",
+          "description": "URL path starting with /, e.g. /health"
+        },
+        "timeout": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "export_command": {
+      "description": "Command run in the container that prints all data as JSON on stdout",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "settings": {
+      "description": "Values app-host asks for when the app is added and writes to its .env",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "label"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Environment variable name in capitals, e.g. BASIC_AUTH_USER"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "secret": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "backup": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schedule"
+          ],
+          "properties": {
+            "schedule": {
+              "const": "on_change"
+            },
+            "quiet": {
+              "$ref": "#/$defs/duration"
+            },
+            "max_delay": {
+              "$ref": "#/$defs/duration"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schedule",
+            "time"
+          ],
+          "properties": {
+            "schedule": {
+              "const": "daily"
+            },
+            "time": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "Time of day as HH:MM, e.g. 03:00"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schedule"
+          ],
+          "properties": {
+            "schedule": {
+              "const": "manual"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "duration": {
+      "description": "Whole number with unit s, m, h or d, e.g. 90s, 1h",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*[smhd]$"
+    }
+  }
+}
