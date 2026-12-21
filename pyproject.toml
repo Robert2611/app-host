@@ -13,6 +13,7 @@ requires-python = ">=3.13"
 # in app-host-client; both wheels of a release carry the same version
 dependencies = [
     "app-host-client",
+    "pydantic>=2.6",
 ]
 
 [project.optional-dependencies]

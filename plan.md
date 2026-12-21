@@ -28,9 +28,9 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 3. Konfiguration und Zustand
 
-- [ ] `config.json`, `state.json`, `secrets.env` laden und speichern
-- [ ] Schreiben immer über temporäre Datei und Umbenennen
-- [ ] Zugangsdaten nie in `config.json`
+- [x] `config.json` und `state.json` laden und speichern, `secrets.env` laden (geschrieben wird sie nur von `install.sh`)
+- [x] Schreiben immer über temporäre Datei und Umbenennen
+- [x] Zugangsdaten nie in `config.json`
 
 **Fertig, wenn:** Tests zeigen, dass ein Abbruch beim Schreiben die alte Datei unversehrt lässt.
 
@@ -96,6 +96,7 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 - [ ] `deploy/install.sh`: Docker, Benutzer `app-host`, venv, ghcr-Login, NAS in `/etc/fstab` mit Marker, Zugangsdaten, Port, systemd-Dienst. Erneut ausführbar
 - [ ] `deploy/app-host.service` mit `Restart=always`
 - [ ] Selbst-Update: Wheel installieren, `--check-start`, Neustart über systemd, sonst vorheriges Wheel
+- [ ] `--check-start` prüft, dass `app-host-client` dieselbe Version hat wie der Dienst (die Abhängigkeit ist nicht fest gebunden)
 - [ ] Release-Workflow: Tag `v<x.y.z>` hängt beide Wheels und `install.sh` an das Release
 
 **Fertig, wenn:** auf einer frischen Debian-VM `install.sh` aus dem Release `app-host` einrichtet, die Oberfläche auf Port 8090 erreichbar ist und ein Selbst-Update auf ein zweites Release klappt.
