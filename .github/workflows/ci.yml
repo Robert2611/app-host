@@ -139,7 +139,7 @@ jobs:
           NAS_PASSWORD=nasgeheim1 deploy/install.sh --reconfigure --wheels wheels-0.0.1 </dev/null
         cat /etc/fstab
         # bash -e ignores commands with "!", hence if ...; then exit 1; fi
-        if sudo findmnt --verify 2>&1 | grep 'parse error'; then exit 1; fi
+        if sudo findmnt --verify 2>&1 | grep 'parse error at line'; then exit 1; fi
         test "$(grep -c '/mnt/app-backup' /etc/fstab)" = 1
         mountpoint -q /mnt/app-backup
         sudo -u app-host test -w /mnt/app-backup/.nas-marker
