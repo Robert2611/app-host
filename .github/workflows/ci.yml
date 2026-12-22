@@ -97,10 +97,13 @@ jobs:
           dist/install.sh --wheels wheels-0.0.1 </dev/null
         test "$(curl -sf -u admin:geheim123 http://127.0.0.1:8090/api/status | jq -r .version)" = 0.0.1
         test "$(curl -s -o /dev/null -w '%{http_code}' -u admin:falsch123 http://127.0.0.1:8090/api/status)" = 401
+        # the self-update writes and removes kept versions as app-host
+        sudo -u app-host test -w /opt/app-host/wheels
+        sudo -u app-host test -w /opt/app-host/wheels/0.0.1
     - name: Self-update to 0.0.2 through the API (pip, check-start, restart by systemd)
       run: |
         # as if downloaded: a kept version the UI offers to switch to
-        sudo install -d -o app-host -g app-host /opt/app-host/wheels/0.0.2
+        sudo -u app-host mkdir /opt/app-host/wheels/0.0.2
         sudo install -o app-host -g app-host -m 0644 wheels-0.0.2/*.whl /opt/app-host/wheels/0.0.2/
         test "$(curl -sf -u admin:geheim123 http://127.0.0.1:8090/api/self | jq -r .previous_version)" = 0.0.2
         curl -sf -u admin:geheim123 -H 'Origin: http://127.0.0.1:8090' -H 'Content-Type: application/json' \
@@ -112,6 +115,8 @@ jobs:
         done
         test "$version" = 0.0.2
         test "$(sudo /opt/app-host/venv/bin/python -c 'from importlib.metadata import version; print(version("app-host-client"))')" = 0.0.2
+        # only the installed and the previous version stay
+        test "$(ls /opt/app-host/wheels | sort | tr '\n' ' ')" = "0.0.1 0.0.2 "
     - name: Run install.sh again (keeps the settings)
       run: |
         sudo env APP_HOST_PYTHON="$(which python)" deploy/install.sh --wheels wheels-0.0.1 </dev/null

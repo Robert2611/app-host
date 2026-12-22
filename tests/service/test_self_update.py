@@ -157,3 +157,12 @@ def test_main_refuses_an_editable_install(paths, monkeypatch, capsys):
     monkeypatch.setattr(self_update.httpx, "Client", lambda: client)
     assert self_update.main([]) == 1
     assert "git" in capsys.readouterr().err
+
+
+def test_wheels_folder_not_writable(paths):
+    paths.install_dir.mkdir()
+    paths.wheels_dir.write_text("")  # a file, so mkdir fails like on a root-owned folder
+    pip = FakePip("1.0.0")
+    with pytest.raises(SelfUpdateError, match="ließ sich nicht anlegen.*install.sh"):
+        updater(paths, pip, github(["1.1.0"])).update()
+    assert pip.calls == []

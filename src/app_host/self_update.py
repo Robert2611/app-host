@@ -158,7 +158,10 @@ class SelfUpdater:
     def download(self, release: Release) -> Kept:
         version = release.version.removeprefix("v")
         folder = self.paths.wheels_dir / version
-        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise SelfUpdateError(f"{folder} ließ sich nicht anlegen: {e.strerror or e}. Bitte install.sh ausführen.") from e
         for name in wheel_names(version):
             partial = folder / f".{name}.part"
             try:

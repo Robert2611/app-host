@@ -81,6 +81,10 @@ fi
 usermod -aG docker "$SERVICE_USER"
 install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0750 "$STATE_DIR"
 install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0755 "$INSTALL_DIR"
+# install -d gives the owner only to the last folder: the self-update writes
+# into wheels/ as app-host, so it gets its own call (and a chown on re-runs)
+install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0755 "$INSTALL_DIR/wheels"
+chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR/wheels"
 install -d -o root -g "$SERVICE_USER" -m 0750 "$ETC_DIR"
 
 say "Zugangsdaten"
