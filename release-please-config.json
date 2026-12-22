@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "app-host",
+      "include-component-in-tag": false,
+      "include-v-in-tag": true,
+      "bump-minor-pre-major": true,
+      "changelog-path": "CHANGELOG.md",
+      "changelog-sections": [
+        {"type": "feat", "section": "Neue Funktionen"},
+        {"type": "fix", "section": "Fehlerbehebungen"},
+        {"type": "perf", "section": "Schneller"},
+        {"type": "revert", "section": "Zurückgenommen"},
+        {"type": "docs", "section": "Dokumentation", "hidden": true},
+        {"type": "refactor", "section": "Umbau", "hidden": true},
+        {"type": "test", "section": "Tests", "hidden": true},
+        {"type": "ci", "section": "CI", "hidden": true},
+        {"type": "build", "section": "Build", "hidden": true},
+        {"type": "chore", "section": "Sonstiges", "hidden": true},
+        {"type": "style", "section": "Formatierung", "hidden": true}
+      ]
+    }
+  }
+}

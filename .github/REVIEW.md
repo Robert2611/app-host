@@ -12,6 +12,8 @@ lenient.
 - `specification.md`, `architecture.md` and `plan.md` where the diff touches
   what they describe. They are in German.
 - The surrounding code of every changed function, not only the changed lines.
+- The commit messages (`gh pr view <n> --json commits`): release-please makes
+  the next version and the changelog from them.
 - Earlier review comments on this PR: verify that each earlier finding is
   fixed or answered convincingly. Don't repeat a finding that was answered
   with a good reason, and don't invent new nits on unchanged code.
@@ -55,6 +57,22 @@ Only these block the merge:
      shell commands
 7. **Release breakage:** changes that would break the wheels, the release
    workflow, `install.sh` or the self-update.
+8. **A commit type that doesn't fit its change** (see "Commit messages and
+   versions" in `CLAUDE.md`). The CI job "Commit messages" only checks the
+   form; you check the meaning:
+   - new or changed behaviour a user or an app notices labelled `fix:`,
+     `refactor:` or `chore:` instead of `feat:`
+   - a bug fix labelled `feat:`, or labelled `chore:`/`refactor:` so it is
+     missing from the changelog
+   - a breaking change without `!` or a `BREAKING CHANGE:` footer, for example:
+     a new `format_version` that apps or old app-host versions can't read,
+     `config.json` or `secrets.env` an older app-host can't read after going
+     back, a removed setting, API route or command, `install.sh` that needs
+     new answers or steps on an existing VM
+   - a `!` on a change that breaks nothing (a needless major step)
+
+   Post it as an inline comment on the first changed line of the file the
+   commit is mostly about, naming the commit and the type it should have.
 
 ## Non-blocking findings (posted, but the check passes)
 

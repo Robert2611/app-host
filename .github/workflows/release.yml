@@ -1,10 +1,17 @@
 name: Release
+# Started by the tag v<x.y.z>, which release-please creates when its release
+# pull request is merged (or a human pushes by hand). Builds both wheels and
+# install.sh and attaches them to the GitHub release of the tag.
 on:
   push:
     tags: ['v*.*.*']
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -28,7 +35,13 @@ jobs:
         test -f "dist/app_host-$version-py3-none-any.whl"
         test -f "dist/app_host_client-$version-py3-none-any.whl"
         ls -l dist
-    - name: Publish the release
+    - name: Attach to the release
       env:
         GH_TOKEN: ${{ github.token }}
-      run: gh release create "$GITHUB_REF_NAME" dist/*.whl dist/install.sh --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+      run: |
+        # release-please has created the release with the changelog already;
+        # a tag pushed by hand gets one here
+        if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        fi
+        gh release upload "$GITHUB_REF_NAME" dist/*.whl dist/install.sh --clobber
