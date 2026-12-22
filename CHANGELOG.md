@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/Robert2611/app-host/compare/v0.2.0...v0.2.1) (2026-12-22)
+
+
+### Fehlerbehebungen
+
+* write a valid fstab entry for the NAS share ([#19](https://github.com/Robert2611/app-host/issues/19)) ([a9e2ea6](https://github.com/Robert2611/app-host/commit/a9e2ea68f31a10d88c38c466bb3bbe6ba380370d))
+
 ## [0.2.0](https://github.com/Robert2611/app-host/compare/v0.1.0...v0.2.0) (2026-12-22)
 
 
