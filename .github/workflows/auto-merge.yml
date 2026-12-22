@@ -54,4 +54,5 @@ jobs:
         if [ "$HAS_TOKEN" != true ]; then
           echo "::warning::Secret RELEASE_PLEASE_TOKEN is missing: after the merge no workflow runs on main (see 'Releases and installation' in CLAUDE.md)"
         fi
-        gh pr merge --auto --merge "$PR_URL"
+        # squash: the PR title becomes the one commit on main (release-please)
+        gh pr merge --auto --squash "$PR_URL"
