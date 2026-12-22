@@ -101,6 +101,10 @@ class Jobs:
                     return job.to_dict()
         return None
 
+    def running(self) -> list[dict]:
+        with self._lock:
+            return [job.to_dict() for job in self._jobs.values() if job.status == "running"]
+
     def _finish(self, job: Job, status, error=None, result=None, output="") -> None:
         with self._lock:
             job.status, job.error, job.result, job.output = status, error, result, output

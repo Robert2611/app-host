@@ -10,6 +10,12 @@ class Paths:
     etc_dir: Path = Path("/etc/app-host")
     # the NAS share, mounted by /etc/fstab
     nas_dir: Path = Path("/mnt/app-backup")
+    # the program: venv/ and the kept wheels/ for the self-update
+    install_dir: Path = Path("/opt/app-host")
+
+    @property
+    def wheels_dir(self) -> Path:
+        return self.install_dir / "wheels"
 
     @property
     def config_file(self) -> Path:

@@ -7,11 +7,13 @@ header that names app-host itself (auth.py). Long actions run as jobs
 
 import hashlib
 import logging
+import os
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from importlib import resources
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import httpx
@@ -38,6 +40,7 @@ from .docker import Docker
 from .jobs import JobFailed, Jobs
 from .locks import LOCKS, AppLocks
 from .registry import Ghcr, RegistryError, version_key
+from .self_update import SelfUpdateError, SelfUpdater, is_newer
 from .store import Store
 from .updates import (
     UpdateError,
@@ -72,6 +75,37 @@ class Services:
     locks: AppLocks = LOCKS
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     pull: bool = True  # False in tests: images are there already
+    self_updater: SelfUpdater | None = None  # None: from store.paths and http
+    # after a self-update; systemd (Restart=always) starts the new version
+    restart: Callable[[], None] | None = None
+
+
+RESTART_DELAY = 2.0  # seconds, so the UI can still read the job's result
+
+
+def _exit_now() -> None:
+    logging.shutdown()
+    os._exit(0)
+
+
+def restart_when_idle(store: Store, locks: AppLocks, delay: float = RESTART_DELAY,
+                      exit: Callable[[], None] = _exit_now) -> threading.Thread:
+    """Exit the process once no app is busy. Takes every app's lock and never
+    gives it back, so nothing starts in between; files are written atomically,
+    so exiting without the usual shutdown loses nothing."""
+    def run() -> None:
+        time.sleep(delay)
+        taken: set[str] = set()
+        while missing := set(store.config.apps) - taken:  # an app may be added meanwhile
+            for app in sorted(missing):
+                locks.take_for_good(app)
+                taken.add(app)
+        log.info("restarting for the new version")
+        exit()
+
+    thread = threading.Thread(target=run, name="restart", daemon=True)
+    thread.start()
+    return thread
 
 
 # --- request bodies
@@ -91,6 +125,10 @@ class AppSettingsBody(BaseModel):
 class UpdateBody(BaseModel):
     version: str
     values: dict[str, str] = Field(default_factory=dict)
+
+
+class SelfUpdateBody(BaseModel):
+    previous: bool = False  # go back to the kept version before
 
 
 class InspectBody(BaseModel):
@@ -163,6 +201,9 @@ class Security(BaseHTTPMiddleware):
 
 def create_app(services: Services) -> FastAPI:
     s = services
+    updater = s.self_updater or SelfUpdater(s.store.paths, s.http)
+    restart = s.restart or (lambda: restart_when_idle(s.store, s.locks))
+    self_update_start = threading.Lock()  # two clicks at once start one update
     app = FastAPI(title="app-host", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(Security, services=s)
 
@@ -237,11 +278,7 @@ def create_app(services: Services) -> FastAPI:
 
     @app.get("/api/status")
     def status() -> dict:
-        try:
-            own_version = version("app-host")
-        except PackageNotFoundError:
-            own_version = None
-        return {"version": own_version, "nas_mounted": nas_mounted()}
+        return {"version": updater.installed(), "nas_mounted": nas_mounted()}
 
     @app.get("/api/apps")
     def apps() -> list[dict]:
@@ -297,6 +334,37 @@ def create_app(services: Services) -> FastAPI:
         if found is None:
             raise HTTPException(404, "Diese Aktion ist nicht bekannt (app-host wurde vielleicht neu gestartet).")
         return found
+
+    @app.get("/api/self")
+    def self_state() -> dict:
+        previous = updater.previous()
+        return {"version": updater.installed(), "editable": updater.editable(),
+                "previous_version": previous.version if previous else None}
+
+    @app.get("/api/self/latest")
+    def self_latest() -> dict:
+        try:
+            release = updater.latest()
+        except SelfUpdateError as e:
+            raise HTTPException(502, str(e)) from None
+        version = release.version.removeprefix("v")
+        return {"version": version, "newer": is_newer(version, updater.installed())}
+
+    @app.post("/api/self/update", status_code=202)
+    def start_self_update(body: SelfUpdateBody) -> dict:
+        def work(progress):
+            try:
+                version = updater.go_back(progress) if body.previous else updater.update(progress)
+            except SelfUpdateError as e:
+                raise JobFailed(str(e)) from None
+            progress("app-host startet neu, sobald keine App mehr beschäftigt ist")
+            restart()
+            return {"version": version, "restarting": True}
+
+        with self_update_start:
+            if any(job["kind"] == "self-update" for job in s.jobs.running()):
+                raise HTTPException(409, "Ein Update von app-host läuft schon.")
+            return s.jobs.start("self-update", None, work).to_dict()
 
     # --- changing
 

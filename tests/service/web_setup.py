@@ -19,6 +19,7 @@ from app_host.store import Store
 from app_host.web import Services
 
 from .fakes import FakeDocker
+from .self_update_fakes import FakePip, github, keep, updater
 
 USER = "admin"
 PASSWORD = "richtig-geheim"
@@ -63,6 +64,8 @@ class Setup:
     services: Services
     docker: FakeDocker
     paths: Paths
+    pip: FakePip  # app-host 1.0.0 is installed, GitHub offers 1.1.0
+    restarts: list[str]
 
 
 def tags_answer(tags: dict[str, list[str]]):
@@ -100,7 +103,12 @@ def make_setup(paths: Paths, health_status: int = 200) -> Setup:
     db.execute("INSERT INTO t VALUES (1)")
     db.commit()
     db.close()
+    pip = FakePip("1.0.0")
+    keep(paths, "1.0.0")
+    restarts = []
     services = Services(store=store, docker=docker, http=http, registry=registry, user=USER,
                         password_hash=PASSWORD_HASH, jobs=Jobs(), locks=AppLocks(),
-                        clock=lambda: datetime.now(UTC))
-    return Setup(services, docker, paths)
+                        clock=lambda: datetime.now(UTC),
+                        self_updater=updater(paths, pip, github(["1.1.0", "1.0.0"])),
+                        restart=lambda: restarts.append(pip.installed))
+    return Setup(services, docker, paths, pip, restarts)

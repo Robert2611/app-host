@@ -22,6 +22,7 @@ dependencies = [
 [project.scripts]
 app-host = "app_host.main:main"
 app-host-password = "app_host.auth:main"
+app-host-update = "app_host.self_update:main"
 
 [project.optional-dependencies]
 # pip: the integration tests build the wheels of the test app image
