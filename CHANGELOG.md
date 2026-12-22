@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/Robert2611/app-host/compare/v0.2.1...v0.2.2) (2026-12-22)
+
+
+### Fehlerbehebungen
+
+* leave fstab unchanged when the NAS share can't be mounted ([#21](https://github.com/Robert2611/app-host/issues/21)) ([cc0952e](https://github.com/Robert2611/app-host/commit/cc0952ed69262bb6cfd494dd58f4f0ead4c35be9))
+
 ## [0.2.1](https://github.com/Robert2611/app-host/compare/v0.2.0...v0.2.1) (2026-12-22)
 
 
