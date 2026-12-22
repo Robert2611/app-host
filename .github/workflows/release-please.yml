@@ -1,0 +1,37 @@
+name: Release PR
+# Keeps a release pull request open with the next version and the changelog,
+# computed from the Conventional Commits on main. Merging it (by a human)
+# creates the tag v<x.y.z> and the GitHub release; the tag starts release.yml,
+# which builds and attaches the wheels and install.sh.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release PR
+    runs-on: ubuntu-latest
+    steps:
+    - name: Check the token
+      env:
+        TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+      run: |
+        # With the default GITHUB_TOKEN, GitHub starts no workflows for the
+        # release PR (no CI, so it can't be merged) or for the tag (no wheels).
+        if [ -z "$TOKEN" ]; then
+          echo "::error::Secret RELEASE_PLEASE_TOKEN is missing (see 'Releases' in CLAUDE.md)"
+          exit 1
+        fi
+    - uses: googleapis/release-please-action@v5
+      with:
+        token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        config-file: release-please-config.json
+        manifest-file: .release-please-manifest.json

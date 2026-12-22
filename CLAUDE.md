@@ -17,6 +17,7 @@ Runs directly as a systemd service, not as a container, with a web UI on port 80
 - `client/app_host_client/schemas/`: JSON Schemas of `app.yaml` and `status.json`,
   the contract with the apps. The service depends on `app-host-client` and uses its
   code for both formats instead of keeping its own.
+- `ci/`: scripts the CI runs (`check_commits.py`); `deploy/`: `install.sh` and the systemd unit
 - `tests/`: pytest suite for both packages; `tests/browser/` tests `warning.js` in
   Chromium; `tests/integration/` runs `tests/test-app` with real Docker
 
@@ -38,9 +39,20 @@ git with setuptools-scm, so both wheels of a release carry the same version.
 
 ## Releases and installation
 
-- A tag `v<x.y.z>` pushed by a human runs `.github/workflows/release.yml`: both
-  wheels and `install.sh` (built by `deploy/build_install.py`, with the systemd
-  unit inside) go to the GitHub release.
+- **release-please** (`.github/workflows/release-please.yml`, config in
+  `release-please-config.json`, last version in `.release-please-manifest.json`)
+  keeps a release pull request open on `main`: the next version and
+  `CHANGELOG.md`, computed from the commits since the last release. Its branch
+  isn't `claude/*`, so it never merges by itself: the owner merges it (also from
+  the GitHub app) when a release is wanted. Agents never merge it.
+- Merging it creates the tag `v<x.y.z>` and the GitHub release. The tag runs
+  `.github/workflows/release.yml`: both wheels and `install.sh` (built by
+  `deploy/build_install.py`, with the systemd unit inside) are attached. A tag
+  pushed by hand works the same way.
+- release-please needs the secret `RELEASE_PLEASE_TOKEN`: a fine-grained token
+  for this repository with "Contents" and "Pull requests" read and write. With
+  the default `GITHUB_TOKEN` GitHub would start no CI on the release PR and no
+  release workflow for the tag.
 - On the VM: `sudo ./install.sh` installs or updates (see "Installation" in
   `architecture.md`). After that the UI updates app-host itself
   (`self_update.py`, `app-host-update` on the command line): pip into the running
@@ -48,12 +60,35 @@ git with setuptools-scm, so both wheels of a release carry the same version.
   version's kept wheels go back in.
 - `install.sh` is checked by shellcheck and run for real in the "Install test" CI job.
 
+## Commit messages and versions
+
+Every commit is a Conventional Commit, because release-please computes the next
+version from them. The CI job "Commit messages" checks the form of every commit
+in a PR; the review checks that the type fits the change.
+
+- `fix:` a bug fix → patch (0.3.1 → 0.3.2)
+- `feat:` new or changed behaviour a user or an app notices → minor (0.3.1 → 0.4.0)
+- `!` after the type (`feat!:`) or a `BREAKING CHANGE:` footer: something that
+  stops working without action → major; before 1.0 only minor
+  (`bump-minor-pre-major`). Examples: a `format_version` apps can't read, a
+  `config.json` older versions can't read, a removed setting or API route,
+  `install.sh` needing new steps on an existing VM
+- `perf:` and `revert:` appear in the changelog; `docs:`, `refactor:`,
+  `test:`, `ci:`, `build:`, `chore:` and `style:` don't, and alone they make no
+  release
+- an optional scope in lowercase: `fix(web): …`
+
+PRs are merged with a merge commit, so each commit counts, not the PR title. A
+wrong message is fixed on the branch before the merge: `git commit --amend` for
+the last commit, otherwise a non-interactive `git rebase` with reword, then
+`git push --force-with-lease`, only on your own `claude/*` branch.
+
 ## Conventions
 
 - Code, comments, file, field and command names are in English. Only text shown
   in the UI is German.
-- Commit messages use Conventional Commits in English (`feat:`, `fix:`,
-  `refactor:`, `docs:`, `chore:`, `ci:`, `test:`).
+- Commit messages use Conventional Commits in English (see "Commit messages
+  and versions").
 - Every step of `plan.md` ends with green CI. A new kind of check goes into
   `.github/workflows/ci.yml`.
 - Changing a format in `client/app_host_client/schemas/` is a contract change: bump its
@@ -99,7 +134,7 @@ not releasing: releases need a tag pushed by a human.
 - Secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`).
 - Settings → General → Pull Requests: "Allow auto-merge".
 - A ruleset (or branch protection) for `main`:
-  - require status checks: "Python tests", "Integration tests", "Install test" and "Claude review"
+  - require status checks: "Commit messages", "Python tests", "Integration tests", "Install test" and "Claude review"
     (add new CI jobs here when they are added to `ci.yml`)
   - require conversation resolution before merging
   - no required approvals: agents never approve, and the owner can't approve PRs
