@@ -6,6 +6,9 @@ name: Release PR
 on:
   push:
     branches: [main]
+  # by hand ("Run workflow", also in the GitHub app), e.g. after a merge
+  # that started no workflows
+  workflow_dispatch:
 
 permissions:
   contents: write

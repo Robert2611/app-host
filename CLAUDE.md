@@ -49,10 +49,13 @@ git with setuptools-scm, so both wheels of a release carry the same version.
   `.github/workflows/release.yml`: both wheels and `install.sh` (built by
   `deploy/build_install.py`, with the systemd unit inside) are attached. A tag
   pushed by hand works the same way.
-- release-please needs the secret `RELEASE_PLEASE_TOKEN`: a fine-grained token
-  for this repository with "Contents" and "Pull requests" read and write. With
-  the default `GITHUB_TOKEN` GitHub would start no CI on the release PR and no
-  release workflow for the tag.
+- The secret `RELEASE_PLEASE_TOKEN`: a fine-grained token of the owner for
+  this repository with "Contents" and "Pull requests" read and write.
+  GitHub starts no workflows for what the default `GITHUB_TOKEN` does, so
+  release-please uses it (or the release PR would get no CI and the tag no
+  release workflow), and `auto-merge.yml` turns auto-merge on with it (or the
+  merge would start no CI and no release-please on `main`). The release PR
+  can also be updated by hand: Actions → "Release PR" → "Run workflow".
 - On the VM: `sudo ./install.sh` installs or updates (see "Installation" in
   `architecture.md`). After that the UI updates app-host itself
   (`self_update.py`, `app-host-update` on the command line): pip into the running
@@ -128,7 +131,8 @@ Pull requests from `claude/*` branches merge without a human review:
    own reviewer.
 
 PRs from other branches get the review too, but are merged by hand. Merging is
-not releasing: releases need a tag pushed by a human.
+not releasing: a release needs the owner to merge the release PR (see
+"Releases and installation").
 
 **One-time setup (repository settings, done by the owner):**
 - Secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`).
