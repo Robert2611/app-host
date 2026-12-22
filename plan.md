@@ -115,3 +115,29 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 - [ ] Anleitung einmal auf einer frischen VM durchgespielt (von Hand)
 
 **Fertig, wenn:** die Brau-App nach der Anleitung auf einer frischen VM mit ihren Daten vom NAS wieder läuft.
+
+## 12. Finanzprognose umstellen
+
+Die Finanzprognose läuft schon auf derselben VM, mit eigener Sicherung, eigenem Updater und eigenem `install.sh` (`/opt/finanzprognose`, Port 8080, NAS unter `/mnt/nas-finanzen`). Sie wird zur zweiten App von `app-host`. Ihre Daten bleiben erhalten, die alten Sicherungen bleiben auf dem NAS lesbar.
+
+`app-host` kann schon vorher neben der alten Finanzprognose installiert werden: anderer Port (8090), anderer NAS-Ordner (`/mnt/app-backup`), eigene fstab-Zeile. Docker bringt die alte Installation schon mit.
+
+Im Repository `finanzprognose` (eigene CI, eigenes Review):
+
+- [ ] `/app-host/app.yaml` und `/app-host/compose.yml` im Image: Datenbank `finanzen.sqlite`, Health-Check `/healthz`, Sicherung täglich um 03:00, Einstellungen für Benutzer und Passwort (geheim)
+- [ ] Der Login-Benutzer heißt nicht mehr `APP_USER`: Diesen Namen setzt `app-host` für den Benutzer, unter dem der Container läuft
+- [ ] Datenbank in `APP_DATA_DIR`; der Container läuft als Benutzer `app-host`, nicht als root
+- [ ] Warnung aus dem Client-Wheel in der Oberfläche; `app.yaml` wird in der CI geprüft
+- [ ] Entfernt, weil `app-host` es übernimmt: eigene Sicherung samt Zeitplan und Prüfung, eigener Updater mit systemd-Units, `install.sh`, `update.sh`
+- [ ] Export-Befehl, falls die App einen lesbaren Export hat
+- [ ] Release der neuen Version auf ghcr.io
+
+Auf der VM (von Hand, nach einer Anleitung `docs/migrate-finanzprognose.md` im Repository `finanzprognose`):
+
+- [ ] letzte Sicherung mit der alten Version, Prüfsumme notiert
+- [ ] alte Installation gestoppt (`docker compose down`, Update-Timer und Path-Unit abgeschaltet); vorher ist der Compose-Projektname `finanzprognose` belegt
+- [ ] `finanzen.sqlite` als Benutzer `app-host` in den Datenordner der App gelegt, Prüfsumme verglichen
+- [ ] neue Version in `app-host` aufgenommen, Port 8080
+- [ ] alte Dateien unter `/opt/finanzprognose` und die alte fstab-Zeile erst nach einigen Tagen entfernt
+
+**Fertig, wenn:** die Finanzprognose unter `app-host` auf Port 8080 mit allen bisherigen Daten läuft, ihre erste Sicherung unter `/mnt/app-backup/finanzprognose/` liegt und die Oberfläche von `app-host` keinen Fehler zeigt. Dieser Umzug zählt auch als Durchlauf von `docs/restore.md` aus Schritt 11 (Datenbank einspielen, App aufnehmen, prüfen).
