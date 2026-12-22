@@ -141,20 +141,31 @@ jobs:
         # bash -e ignores commands with "!", hence if ...; then exit 1; fi
         if sudo findmnt --verify 2>&1 | grep 'parse error at line'; then exit 1; fi
         test "$(grep -c '/mnt/app-backup' /etc/fstab)" = 1
-        mountpoint -q /mnt/app-backup
+        findmnt -t cifs --mountpoint /mnt/app-backup
         sudo -u app-host test -w /mnt/app-backup/.nas-marker
         sleep 3
         test "$(curl -sf -u admin:geheim123 http://127.0.0.1:8090/api/status | jq -r .nas_mounted)" = true
+        # a share that can't be mounted leaves /etc/fstab as it was
+        cp /etc/fstab fstab.before
+        # shellcheck disable=SC2086
+        if sudo env APP_HOST_PYTHON="$(which python)" $settings NAS_SHARE=//no-such-nas/backup NAS_USER=nasuser \
+          NAS_PASSWORD=nasgeheim1 deploy/install.sh --reconfigure --wheels wheels-0.0.1 </dev/null; then exit 1; fi
+        diff fstab.before /etc/fstab
+        findmnt -t cifs --mountpoint /mnt/app-backup   # the share before is mounted again
+        # set up but not mounted (NAS was off): the next run mounts it again
+        sudo umount /mnt/app-backup
+        sudo env APP_HOST_PYTHON="$(which python)" deploy/install.sh --wheels wheels-0.0.1 </dev/null
+        findmnt -t cifs --mountpoint /mnt/app-backup
         # again without --reconfigure: the entry stays as it is
         sudo env APP_HOST_PYTHON="$(which python)" deploy/install.sh --wheels wheels-0.0.1 </dev/null
         test "$(grep -c '/mnt/app-backup' /etc/fstab)" = 1
-        mountpoint -q /mnt/app-backup
+        findmnt -t cifs --mountpoint /mnt/app-backup
         # and without NAS: the entry and the mount are gone
         # shellcheck disable=SC2086
         sudo env APP_HOST_PYTHON="$(which python)" $settings NAS_SHARE=none \
           deploy/install.sh --reconfigure --wheels wheels-0.0.1 </dev/null
         if grep 'app-host' /etc/fstab; then exit 1; fi
-        if mountpoint -q /mnt/app-backup; then exit 1; fi
+        if findmnt -t cifs --mountpoint /mnt/app-backup; then exit 1; fi
     - name: Service log
       if: always()
       run: sudo journalctl -u app-host --no-pager -n 200

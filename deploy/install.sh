@@ -171,6 +171,8 @@ fstab_without_entry() {
         index($0, mark) || $2 == dir { next }   # also the invalid line of 0.2.0
         { print }' /etc/fstab
 }
+# the share itself, not only the automount point systemd puts there
+nas_mounted() { findmnt -n -t cifs --mountpoint "$NAS_DIR" >/dev/null; }
 if [ "$reconfigure" = yes ] || ! grep -qxF "$FSTAB_MARK" /etc/fstab; then
     ask NAS_SHARE "NAS-Freigabe (//host/freigabe, oder none für keine Sicherungen)" "none"
     if [ "$NAS_SHARE" = none ]; then
@@ -187,6 +189,8 @@ if [ "$reconfigure" = yes ] || ! grep -qxF "$FSTAB_MARK" /etc/fstab; then
         ask NAS_USER "Benutzer auf dem NAS"
         ask NAS_PASSWORD "Passwort auf dem NAS" "" secret
         command -v mount.cifs >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q cifs-utils
+        rm -f "$NAS_CREDENTIALS.bak"
+        [ ! -f "$NAS_CREDENTIALS" ] || cp -p "$NAS_CREDENTIALS" "$NAS_CREDENTIALS.bak"
         install -o root -g root -m 0600 /dev/null "$NAS_CREDENTIALS"
         printf 'username=%s\npassword=%s\n' "$NAS_USER" "$NAS_PASSWORD" > "$NAS_CREDENTIALS"
         install -d -m 0755 "$NAS_DIR"
@@ -199,13 +203,26 @@ if [ "$reconfigure" = yes ] || ! grep -qxF "$FSTAB_MARK" /etc/fstab; then
             rm -f /etc/fstab.app-host.tmp
             fail "die neue Zeile für /etc/fstab ist ungültig; /etc/fstab bleibt unverändert"
         fi
+        cp -p /etc/fstab /etc/fstab.app-host.bak
         mv /etc/fstab.app-host.tmp /etc/fstab
         systemctl daemon-reload
         mountpoint -q "$NAS_DIR" && umount "$NAS_DIR" || true
-        mount "$NAS_DIR" || fail "die NAS-Freigabe ließ sich nicht einbinden"
+        if ! mount "$NAS_DIR"; then
+            # back to the old fstab and credentials, so the next run asks for the share again
+            mv /etc/fstab.app-host.bak /etc/fstab
+            if [ -f "$NAS_CREDENTIALS.bak" ]; then mv "$NAS_CREDENTIALS.bak" "$NAS_CREDENTIALS"; else rm -f "$NAS_CREDENTIALS"; fi
+            systemctl daemon-reload
+            grep -qxF "$FSTAB_MARK" /etc/fstab && mount "$NAS_DIR" 2>/dev/null || true  # the share before, if any
+            fail "die NAS-Freigabe ließ sich nicht einbinden; /etc/fstab ist unverändert. Lässt sich der Name des NAS nicht auflösen, seine IP angeben (//192.168.x.y/freigabe)."
+        fi
+        rm -f /etc/fstab.app-host.bak "$NAS_CREDENTIALS.bak"
     fi
+elif ! nas_mounted; then
+    # set up before, but not mounted now (NAS off, name or password changed)
+    mount "$NAS_DIR" 2>/dev/null || true
+    nas_mounted || echo "Warnung: $NAS_DIR ist nicht eingebunden; es werden keine Sicherungen angelegt. Prüfen mit: mount $NAS_DIR; neu einrichten mit: install.sh --reconfigure"
 fi
-if mountpoint -q "$NAS_DIR" && [ ! -e "$NAS_DIR/.nas-marker" ]; then
+if nas_mounted && [ ! -e "$NAS_DIR/.nas-marker" ]; then
     # without the marker app-host writes nothing, so backups never land on the local disk
     as_service touch "$NAS_DIR/.nas-marker"
     echo "Markierung $NAS_DIR/.nas-marker angelegt"
