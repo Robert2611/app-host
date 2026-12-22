@@ -22,9 +22,11 @@ from app_host_client import (
     parse_backup_rule,
 )
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .apps import AddAppError, add_app, compose_project, inspect_image
@@ -164,9 +166,19 @@ def create_app(services: Services) -> FastAPI:
     app = FastAPI(title="app-host", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(Security, services=s)
 
-    @app.exception_handler(HTTPException)
-    async def _http_error(request: Request, exc: HTTPException):
-        return JSONResponse({"error": exc.detail}, exc.status_code, headers=exc.headers)
+    # also Starlette's own 404/405, so every error has the same JSON form
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException):
+        detail = exc.detail
+        if not isinstance(exc, HTTPException):  # Starlette's own, with an English text
+            detail = {404: "Nicht gefunden.", 405: "Diese Anfrage ist hier nicht erlaubt."}.get(exc.status_code, detail)
+        return JSONResponse({"error": detail}, exc.status_code, headers=exc.headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def _invalid_request(request: Request, exc: RequestValidationError):
+        first = exc.errors()[0] if exc.errors() else {}
+        where = ".".join(str(part) for part in first.get("loc", ())[1:])
+        return JSONResponse({"error": f"Ungültige Anfrage: {where} {first.get('msg', '')}".strip()}, 400)
 
     def project_of(name: str):
         return compose_project(name, s.store.paths.app_files(name))
@@ -240,7 +252,7 @@ def create_app(services: Services) -> FastAPI:
     def app_details(name: str) -> dict:
         config = app_config(name)
         details = summary(name, config, nas_mounted())
-        details["backups"] = list(reversed(list_backups(s.store.paths.nas_app_dir(name))))
+        details["backups"] = list_backups(s.store.paths.nas_app_dir(name))  # newest first
         details["settings"] = config.settings
         details["backup_override"] = config.backup_override
         try:
@@ -327,7 +339,12 @@ def create_app(services: Services) -> FastAPI:
     @app.post("/api/apps/{name}/backups/{file}/verify")
     def verify(name: str, file: str) -> dict:
         app_config(name)
-        result = verify_backup(s.store.paths.nas_app_dir(name), file, s.store.paths.app_dir(name))
+        try:
+            result = verify_backup(s.store.paths.nas_app_dir(name), file, s.store.paths.app_dir(name))
+        except FileNotFoundError:
+            raise HTTPException(404, "Die Sicherung wurde nicht gefunden.") from None
+        except OSError as e:
+            raise HTTPException(503, f"Die Sicherung ließ sich nicht lesen: {e.strerror or e}") from None
         return {"name": result.name, "ok": result.ok, "problems": list(result.problems),
                 "sha256": result.sha256, "sha256_logged": result.sha256_logged, "size": result.size}
 

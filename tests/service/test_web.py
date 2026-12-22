@@ -1,5 +1,6 @@
 """The JSON API of the UI, with fakes (web_setup.py)."""
 
+import sqlite3
 import time
 from datetime import timedelta
 
@@ -142,6 +143,12 @@ def test_invalid_rule(client):
     assert response.json()["error"].startswith("Die Sicherungsregel ist ungültig")
 
 
+def test_an_invalid_request(client):
+    response = client.put("/api/apps/brau-app/settings", json={"backup_override": None})
+    assert response.status_code == 400
+    assert response.json()["error"].startswith("Ungültige Anfrage: auto_update")
+
+
 def test_settings_while_the_app_is_busy(client, setup):
     with setup.services.locks.hold("brau-app"):
         response = client.put("/api/apps/brau-app/settings", json={"auto_update": True, "backup_override": None})
@@ -158,6 +165,39 @@ def test_backup_and_verify(client, setup):
     assert result["ok"] is True
     again = wait(client, client.post("/api/apps/brau-app/backup").json())
     assert again["result"]["outcome"] == "unchanged"
+
+
+def test_backups_newest_first(client, setup):
+    wait(client, client.post("/api/apps/brau-app/backup").json())
+    db = sqlite3.connect(setup.paths.app_files("brau-app").data_dir / "brau.sqlite3")
+    db.execute("INSERT INTO t VALUES (2)")
+    db.commit()
+    db.close()
+    second = wait(client, client.post("/api/apps/brau-app/backup").json())
+    backups = client.get("/api/apps/brau-app").json()["backups"]
+    assert len(backups) == 2
+    assert backups[0]["file"] == second["result"]["file"]
+
+
+@pytest.mark.parametrize("file", ["nonexistent.sqlite3", "20261221T120000Z_v1.0.0.sqlite3", "..config.json"])
+def test_verify_an_unknown_backup(client, file):
+    response = client.post(f"/api/apps/brau-app/backups/{file}/verify")
+    assert response.status_code == 404
+    assert response.json()["error"] == "Die Sicherung wurde nicht gefunden."
+
+
+def test_a_path_in_the_name_matches_no_route(client):
+    response = client.post("/api/apps/brau-app/backups/..%2F..%2Fconfig.json/verify")
+    assert response.status_code == 404
+    assert response.json() == {"error": "Nicht gefunden."}
+
+
+def test_verify_without_nas(client, setup):
+    wait(client, client.post("/api/apps/brau-app/backup").json())
+    [backup] = client.get("/api/apps/brau-app").json()["backups"]
+    (setup.paths.nas_app_dir("brau-app") / backup["file"]).unlink()  # gone, e.g. NAS not mounted
+    response = client.post(f"/api/apps/brau-app/backups/{backup['file']}/verify")
+    assert response.status_code == 404
 
 
 def test_failed_backup(client, setup):
