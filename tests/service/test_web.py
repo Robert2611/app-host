@@ -1,6 +1,7 @@
 """The JSON API of the UI, with fakes (web_setup.py)."""
 
 import sqlite3
+import threading
 import time
 from datetime import timedelta
 
@@ -10,8 +11,9 @@ from fastapi.testclient import TestClient
 from app_host.backup import MARKER
 from app_host.config import load_config
 from app_host.state import AppState
-from app_host.web import create_app, format_duration
+from app_host.web import create_app, format_duration, restart_when_idle
 
+from .self_update_fakes import github, keep
 from .web_setup import IMAGE, OTHER_IMAGE, PASSWORD, USER, make_setup
 
 ORIGIN = "http://testserver"
@@ -271,3 +273,71 @@ def test_inspect_an_unknown_image(client):
 def test_format_duration():
     assert [format_duration(timedelta(seconds=s)) for s in (90, 1800, 3600, 86400, 5400)] == ["90s", "30m", "1h", "1d", "90m"]
 
+
+
+# --- app-host itself
+
+def test_self_state(client, setup):
+    assert client.get("/api/self").json() == {"version": "1.0.0", "editable": False, "previous_version": None}
+    assert client.get("/api/self/latest").json() == {"version": "1.1.0", "newer": True}
+
+
+def test_self_latest_without_github(client, setup):
+    setup.services.self_updater.client = github([], status=503)
+    response = client.get("/api/self/latest")
+    assert response.status_code == 502
+    assert "ließen sich nicht abrufen" in response.json()["error"]
+
+
+def test_self_update(client, setup):
+    job = wait(client, client.post("/api/self/update", json={}).json())
+    assert job["status"] == "done", job
+    assert job["result"] == {"version": "1.1.0", "restarting": True}
+    assert job["steps"][-1] == "app-host startet neu, sobald keine App mehr beschäftigt ist"
+    assert setup.restarts == ["1.1.0"]
+    assert client.get("/api/self").json()["previous_version"] == "1.0.0"
+
+
+def test_self_update_back(client, setup):
+    keep(setup.paths, "0.9.0")
+    job = wait(client, client.post("/api/self/update", json={"previous": True}).json())
+    assert job["result"]["version"] == "0.9.0"
+    assert setup.restarts == ["0.9.0"]
+
+
+def test_self_update_that_does_not_start(client, setup):
+    setup.pip.broken.add("1.1.0")
+    job = wait(client, client.post("/api/self/update", json={}).json())
+    assert job["status"] == "failed"
+    assert job["error"].endswith("Version 1.0.0 wurde wieder installiert.")
+    assert setup.restarts == []
+    assert setup.pip.installed == "1.0.0"
+
+
+def test_one_self_update_at_a_time(client, setup):
+    release = threading.Event()
+    real_runner = setup.pip
+
+    def slow(args, timeout):
+        release.wait(5)
+        return real_runner(args, timeout)
+
+    setup.services.self_updater.runner = slow
+    first = client.post("/api/self/update", json={}).json()
+    second = client.post("/api/self/update", json={})
+    assert second.status_code == 409
+    assert second.json()["error"] == "Ein Update von app-host läuft schon."
+    release.set()
+    assert wait(client, first)["status"] == "done"
+
+
+def test_restart_waits_until_no_app_is_busy(setup):
+    locks = setup.services.locks
+    exited = threading.Event()
+    with locks.hold("brau-app"):  # e.g. a backup is running
+        thread = restart_when_idle(setup.services.store, locks, delay=0, exit=exited.set)
+        assert not exited.wait(0.2)
+    assert exited.wait(2)
+    thread.join(2)
+    with locks.try_hold("brau-app") as held:
+        assert not held  # nothing starts before the process is gone

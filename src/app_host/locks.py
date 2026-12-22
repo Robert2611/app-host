@@ -33,5 +33,10 @@ class AppLocks:
             if taken:
                 lock.release()
 
+    def take_for_good(self, app: str) -> None:
+        """Wait until the app is free and keep it: before app-host exits for
+        a restart, so no backup or update is cut off halfway."""
+        self._lock(app).acquire()
+
 
 LOCKS = AppLocks()

@@ -1,0 +1,23 @@
+# installed by install.sh as /etc/systemd/system/app-host.service
+[Unit]
+Description=app-host: updates and backups of the self-hosted apps
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+User=app-host
+Group=app-host
+# the port: APP_HOST_PORT (install.sh writes it)
+EnvironmentFile=-/etc/app-host/service.env
+ExecStart=/opt/app-host/venv/bin/app-host
+# also after a self-update, where app-host exits on purpose
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

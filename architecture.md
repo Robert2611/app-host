@@ -37,11 +37,13 @@ Wie `app-host` die Anforderungen aus [`specification.md`](specification.md) umse
 # Verzeichnisse auf der VM
 
 ```
-/opt/app-host/
-  venv/                             Programm, installiert aus dem Wheel des Release
-  wheels/                           aktuelles und vorheriges Wheel (für das Selbst-Update)
+/opt/app-host/                      gehört app-host, damit das Selbst-Update ohne sudo auskommt
+  venv/                             Programm, installiert aus den Wheels des Release
+  wheels/<version>/                 beide Wheels der aktuellen und der vorherigen Version (für das Selbst-Update)
 /etc/app-host/
-  secrets.env                       Passwort-Hash, ghcr-Token, NAS-Zugang (root:app-host, 0640)
+  secrets.env                       Benutzer und Passwort-Hash der Oberfläche, ghcr-Zugang (root:app-host, 0640)
+  service.env                       Port der Oberfläche (APP_HOST_PORT), für die systemd-Unit
+  nas.credentials                   Zugang zum NAS für mount.cifs (root, 0600)
 /var/lib/app-host/
   config.json                       Apps, Versionen, Einstellungen, Überschreibungen der Sicherungsregel
   state.json                        Laufzeitzustand (siehe unten)
@@ -69,6 +71,7 @@ Wie `app-host` die Anforderungen aus [`specification.md`](specification.md) umse
 - `state.json` hält pro App die Zeitpunkte der ersten und letzten ungesicherten Änderung, die zuletzt gesehene Änderungszeit und Größe der Datenbankdateien, die Prüfsumme der letzten Sicherung und den letzten Fehler. Damit läuft die Sicherungsregel nach einem Neustart weiter.
 - Alle Dateien schreibt `app-host` unter einem temporären Namen im selben Ordner und benennt sie dann um (mit `fsync` von Datei und Ordner).
 - `secrets.env` schreibt nur `install.sh`; `app-host` liest sie nur. Fehlermeldungen dazu enthalten nie einen Wert.
+- Den NAS-Zugang liest nur `mount.cifs`. Er steht deshalb nicht in `secrets.env`, sondern in `nas.credentials`, die nur root lesen kann. Die Zeile in `/etc/fstab` trägt den Kommentar `# app-host NAS`, damit `install.sh` sie wiederfindet.
 - Ist `config.json` kaputt, startet `app-host` nicht und lässt die Datei unverändert, statt mit einer leeren Konfiguration die Apps zu vergessen.
 - Ist `state.json` kaputt, wird sie als `state.json.broken-<zeit>` beiseitegelegt und `app-host` startet mit leerem Zustand. Eine App ohne Zustand gilt als ungesichert und wird bald gesichert.
 
@@ -218,13 +221,26 @@ Solange alles in Ordnung ist, zeigt sie nichts. Sonst eine rote Warnung mit dem 
 
 ## Selbst-Update
 
-Nach dem Muster von BarBot4:
+Nach dem Muster von BarBot4 (`self_update.py`). In der Übersicht unter „app-host“: „Nach Update suchen“, „Version x installieren“ und „Version y wiederherstellen“. Auf der Kommandozeile dasselbe mit `app-host-update [--check] [--previous]` (als Benutzer `app-host`, danach `systemctl restart app-host`).
 
-1. Wheel des neuen Release von GitHub laden und in `wheels/` ablegen.
-2. Mit pip in das laufende venv installieren.
-3. Probestart `app-host --check-start`: Konfiguration laden, Schemas prüfen, ohne den Port zu öffnen.
-4. Klappt das, beendet sich der Prozess, und systemd startet die neue Version. Dafür braucht es kein `sudo`.
-5. Klappt es nicht, wird das vorherige Wheel aus `wheels/` wieder installiert.
+1. Das neueste Release, das beide Wheels trägt, von GitHub holen und die Wheels nach `wheels/<version>/` laden. Das Repository ist öffentlich, es braucht keinen Token.
+2. Mit pip in das laufende venv installieren: erst beide Wheels ohne Abhängigkeiten (`--force-reinstall --no-deps`, damit auch der Weg zurück klappt), dann noch einmal mit, für neue Abhängigkeiten.
+3. Probestart `python -m app_host --check-start`: dieselben Schritte wie beim Start, ohne den Port zu öffnen und ohne Planer. Er prüft, dass `app-host-client` dieselbe Version hat (die Abhängigkeit ist nicht fest gebunden), dass `secrets.env` und `config.json` lesbar sind und dass die neuen Schemas das `app.yaml` jeder App annehmen.
+4. Klappt das, bleiben nur die Wheels der neuen und der vorherigen Version liegen. Der Prozess wartet, bis keine App mehr beschäftigt ist: Er nimmt die Sperren aller Apps und gibt sie nicht mehr her. Dann beendet er sich, und systemd (`Restart=always`) startet die neue Version. Dafür braucht es kein `sudo`. Die Seite wartet, bis `/api/status` die neue Version meldet, und lädt neu.
+5. Klappt es nicht, werden die Wheels der vorherigen Version wieder installiert. Die fehlgeschlagene Version wird gelöscht, damit sie nie als „vorherige“ angeboten wird. Der Dienst läuft weiter, die Oberfläche zeigt den Fehler.
+
+Nicht für eine Installation aus einem Checkout (`pip install -e`); die wird mit git aktualisiert. Alles, was `sudo` oder apt braucht, bleibt bei `install.sh`.
+
+## Installation
+
+`deploy/install.sh` (im Release als eine Datei, mit der systemd-Unit darin) richtet eine frische Debian-13-VM ein und aktualisiert sie beim erneuten Aufruf:
+
+- installiert nur, was fehlt: `curl`, `python3-venv`, Docker mit `docker compose` (`docker.io`, `docker-compose`) und für das NAS `cifs-utils`
+- legt den Systembenutzer `app-host` in der Gruppe `docker` an, dazu die Verzeichnisse oben
+- installiert beide Wheels (neuestes Release, `--version v<x.y.z>` oder `--wheels <ordner>`) in das venv und legt sie nach `wheels/<version>/`, damit das Selbst-Update zu dieser Version zurückkann
+- fragt fehlende Einstellungen ab (`--reconfigure`: alle neu): Benutzer und Passwort der Oberfläche, ghcr-Benutzer und -Token (`none`: nur öffentliche Images), Port, NAS-Freigabe (`none`: keine Sicherungen). Ohne Terminal kommen sie aus Umgebungsvariablen. Vorhandene Werte bleiben.
+- meldet den Benutzer `app-host` bei ghcr.io an, trägt das NAS mit `x-systemd.automount` und `nofail` in `/etc/fstab` ein, bindet es ein und legt die Markierung `.nas-marker` an, falls sie fehlt
+- installiert `app-host.service`, startet den Dienst und wartet, bis die Oberfläche antwortet
 
 ---
 
@@ -273,7 +289,7 @@ src/app_host/
   credentials.py         secrets.env lesen
   files.py               Dateien über temporäre Datei und Umbenennen schreiben
   paths.py               Verzeichnisse auf der VM (in Tests eigene)
-  self_update.py
+  self_update.py         Selbst-Update aus den GitHub-Releases, app-host-update
   static/                Frontend (index.html, app.js, style.css)
 client/
   pyproject.toml         eigenes Wheel app-host-client, ohne FastAPI
@@ -284,8 +300,9 @@ client/
     schemas/             JSON Schema von app.yaml und status.json (der Vertrag)
     static/warning.js    Warnungs-Komponente (Browser)
 deploy/
-  install.sh
-  app-host.service
+  install.sh             Installation und Aktualisierung auf der VM
+  app-host.service       systemd-Unit
+  build_install.py       install.sh des Release, mit der Unit darin
 docs/
   restore.md             Wiederherstellungsanleitung
 tests/
@@ -306,4 +323,5 @@ tests/
 - **Integrationstest** in GitHub Actions mit echtem Docker und `tests/test-app`: aufnehmen, Änderung schreiben, Sicherung nach Regel, Update auf eine zweite Version, Health-Check, Statusdatei und Warnung im Browser.
 - **Browser-Tests** mit Playwright und Chromium, für `warning.js` und später die Oberfläche.
 - **Schemas:** Die Beispiele in dieser Datei und in den Tests werden gegen die Schemas geprüft.
-- **Release:** Ein Tag `v<x.y.z>` baut beide Wheels und hängt sie zusammen mit `install.sh` an das GitHub-Release. Die Version kommt aus git (setuptools-scm), beide Wheels tragen dieselbe.
+- **Installationstest** in GitHub Actions (der Runner hat systemd und Docker wie die VM): `install.sh` des Release installiert Version 0.0.1, die Oberfläche antwortet mit Anmeldung, ein Selbst-Update über die API auf 0.0.2 läuft mit echtem pip, Probestart und Neustart durch systemd, dann ein zweiter Aufruf von `install.sh`, der die Einstellungen behält.
+- **Release** (`.github/workflows/release.yml`): Ein Tag `v<x.y.z>` baut beide Wheels und hängt sie zusammen mit `install.sh` an das GitHub-Release. Die Version kommt aus git (setuptools-scm), beide Wheels tragen dieselbe; der Workflow bricht ab, wenn sie nicht zum Tag passt.

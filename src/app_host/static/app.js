@@ -159,6 +159,7 @@ async function showOverview(view) {
   view.replaceChildren(
     el("div", { class: "row" }, el("h1", { text: "Apps" }), el("a", { href: "/add", "data-link": true }, el("button", { class: "primary", text: "App aufnehmen" }))),
     table,
+    renderSelf(),
   );
   const load = async () => {
     try {
@@ -169,6 +170,80 @@ async function showOverview(view) {
   };
   await load();
   refreshTimer = setInterval(load, REFRESH_MS);
+}
+
+// --- app-host itself
+
+const RESTART_POLL_MS = 2000;
+const RESTART_TIMEOUT_MS = 300000;
+
+function renderSelf() {
+  const section = el("section", { id: "self" }, el("h2", { text: "app-host" }));
+  const info = el("div", {}, el("p", { class: "muted", text: "Lädt …" }));
+  const job = el("div");
+  section.append(info, job);
+  const show = async () => {
+    let state;
+    try {
+      state = await api("GET", "/api/self");
+    } catch (error) {
+      showError(info, error);
+      return;
+    }
+    const latest = el("div");
+    const buttons = el("div", { class: "row" });
+    info.replaceChildren(el("p", { text: `Installiert: Version ${state.version || "unbekannt"}` }), latest, buttons);
+    if (state.editable) {
+      latest.append(el("p", { class: "muted", text: "Aus einem Checkout installiert: Updates kommen über git." }));
+      return;
+    }
+    const start = (previous) => runJob(job, () => api("POST", "/api/self/update", { previous }), (done) => {
+      if (done.status === "done") waitForRestart(job, done.result.version);
+    });
+    const search = el("button", { text: "Nach Update suchen", onclick: async () => {
+      search.disabled = true;
+      try {
+        const release = await api("GET", "/api/self/latest");
+        if (!release.newer) {
+          latest.replaceChildren(el("p", { class: "ok", text: `Version ${release.version} ist die neueste.` }));
+          return;
+        }
+        latest.replaceChildren(el("p", {}, `Version ${release.version} verfügbar. `,
+          el("button", { class: "primary", text: `Version ${release.version} installieren`, onclick: () => start(false) })));
+      } catch (error) {
+        showError(latest, error);
+      } finally {
+        search.disabled = false;
+      }
+    } });
+    buttons.append(search);
+    if (state.previous_version) {
+      buttons.append(el("button", { text: `Version ${state.previous_version} wiederherstellen`, onclick: () => {
+        if (confirm(`Zurück zu Version ${state.previous_version}?`)) start(true);
+      } }));
+    }
+  };
+  show();
+  return section;
+}
+
+async function waitForRestart(container, version) {
+  const note = el("p", { class: "muted", text: `app-host startet mit Version ${version} neu …` });
+  container.append(note);
+  const until = Date.now() + RESTART_TIMEOUT_MS;
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, RESTART_POLL_MS));
+    try {
+      const status = await api("GET", "/api/status");
+      if (status.version === version) {
+        location.reload();
+        return;
+      }
+    } catch (error) {
+      // not up again yet
+    }
+  }
+  note.replaceChildren(el("span", { class: "bad", text: "app-host meldet sich nicht mit der neuen Version. Bitte den Dienst prüfen (systemctl status app-host)." }));
 }
 
 function runningText(running) {

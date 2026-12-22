@@ -67,3 +67,55 @@ jobs:
       run: python -m playwright install --with-deps chromium
     - name: Run integration tests (real Docker, tests/test-app)
       run: python -m pytest -q -m integration
+
+  install:
+    name: Install test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+    - name: Check install.sh
+      run: shellcheck deploy/install.sh
+    - name: Build wheels of two versions and the release install.sh
+      run: |
+        python -m pip install build
+        for version in 0.0.1 0.0.2; do
+          SETUPTOOLS_SCM_PRETEND_VERSION=$version python -m build --wheel --outdir "wheels-$version" .
+          SETUPTOOLS_SCM_PRETEND_VERSION=$version python -m build --wheel --outdir "wheels-$version" client
+        done
+        mkdir dist && python deploy/build_install.py dist/install.sh
+    # the runner has systemd and Docker, like the VM; its Python is 3.12, so
+    # the one of setup-python stands in for the 3.13 of Debian 13
+    - name: Install 0.0.1 with the release install.sh
+      run: |
+        sudo env APP_HOST_PYTHON="$(which python)" APP_HOST_USER=admin APP_HOST_PASSWORD=geheim123 \
+          APP_HOST_PORT=8090 GHCR_USER=none NAS_SHARE=none \
+          dist/install.sh --wheels wheels-0.0.1 </dev/null
+        test "$(curl -sf -u admin:geheim123 http://127.0.0.1:8090/api/status | jq -r .version)" = 0.0.1
+        test "$(curl -s -o /dev/null -w '%{http_code}' -u admin:falsch123 http://127.0.0.1:8090/api/status)" = 401
+    - name: Self-update to 0.0.2 through the API (pip, check-start, restart by systemd)
+      run: |
+        # as if downloaded: a kept version the UI offers to switch to
+        sudo install -d -o app-host -g app-host /opt/app-host/wheels/0.0.2
+        sudo install -o app-host -g app-host -m 0644 wheels-0.0.2/*.whl /opt/app-host/wheels/0.0.2/
+        test "$(curl -sf -u admin:geheim123 http://127.0.0.1:8090/api/self | jq -r .previous_version)" = 0.0.2
+        curl -sf -u admin:geheim123 -H 'Origin: http://127.0.0.1:8090' -H 'Content-Type: application/json' \
+          -d '{"previous": true}' http://127.0.0.1:8090/api/self/update
+        for i in $(seq 90); do
+          version="$(curl -s -u admin:geheim123 http://127.0.0.1:8090/api/status | jq -r .version 2>/dev/null || true)"
+          [ "$version" = 0.0.2 ] && break
+          sleep 2
+        done
+        test "$version" = 0.0.2
+        test "$(sudo /opt/app-host/venv/bin/python -c 'from importlib.metadata import version; print(version("app-host-client"))')" = 0.0.2
+    - name: Run install.sh again (keeps the settings)
+      run: |
+        sudo env APP_HOST_PYTHON="$(which python)" deploy/install.sh --wheels wheels-0.0.1 </dev/null
+        test "$(curl -sf -u admin:geheim123 http://127.0.0.1:8090/api/status | jq -r .version)" = 0.0.1
+    - name: Service log
+      if: always()
+      run: sudo journalctl -u app-host --no-pager -n 200

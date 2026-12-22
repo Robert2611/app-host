@@ -98,11 +98,11 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 10. Installation, Selbst-Update und Release
 
-- [ ] `deploy/install.sh`: Docker, Benutzer `app-host`, venv, ghcr-Login, NAS in `/etc/fstab` mit Marker, Zugangsdaten, Port, systemd-Dienst. Erneut ausführbar
-- [ ] `deploy/app-host.service` mit `Restart=always`
-- [ ] Selbst-Update: Wheel installieren, `--check-start`, Neustart über systemd, sonst vorheriges Wheel
-- [ ] `--check-start` prüft, dass `app-host-client` dieselbe Version hat wie der Dienst (die Abhängigkeit ist nicht fest gebunden)
-- [ ] Release-Workflow: Tag `v<x.y.z>` hängt beide Wheels und `install.sh` an das Release
+- [x] `deploy/install.sh`: Docker, Benutzer `app-host`, venv, ghcr-Login, NAS in `/etc/fstab` mit Marker, Zugangsdaten, Port, systemd-Dienst. Erneut ausführbar
+- [x] `deploy/app-host.service` mit `Restart=always`
+- [x] Selbst-Update: Wheel installieren, `--check-start`, Neustart über systemd, sonst vorheriges Wheel
+- [x] `--check-start` prüft, dass `app-host-client` dieselbe Version hat wie der Dienst (die Abhängigkeit ist nicht fest gebunden)
+- [x] Release-Workflow: Tag `v<x.y.z>` hängt beide Wheels und `install.sh` an das Release
 
 **Fertig, wenn:** auf einer frischen Debian-VM `install.sh` aus dem Release `app-host` einrichtet, die Oberfläche auf Port 8090 erreichbar ist und ein Selbst-Update auf ein zweites Release klappt.
 

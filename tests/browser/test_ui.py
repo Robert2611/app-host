@@ -7,13 +7,20 @@ import time
 
 import pytest
 import uvicorn
+from service.web_setup import (
+    OTHER_IMAGE,
+    PASSWORD,
+    USER,
+    description,
+    image_files,
+    make_setup,
+)
 
 from app_host.backup import MARKER
 from app_host.config import load_config
 from app_host.paths import Paths
 from app_host.state import AppState
 from app_host.web import create_app
-from service.web_setup import OTHER_IMAGE, PASSWORD, USER, description, image_files, make_setup
 
 
 def free_port() -> int:
@@ -259,3 +266,37 @@ def test_a_registry_error_is_shown(ui, setup):
     ui.get_by_label("Image auf ghcr.io").fill("ghcr.io/robert2611/missing")
     ui.get_by_role("button", name="Versionen laden").click()
     assert "Versionen ließen sich nicht abrufen" in ui.get_by_role("alert").first.inner_text()
+
+
+# --- app-host itself
+
+def test_self_update(ui, setup):
+    open_(ui)
+    section = ui.locator("#self")
+    section.get_by_text("Installiert: Version 1.0.0").wait_for()
+    assert ui.locator("#own-version").inner_text() == "Version 1.0.0"
+    section.get_by_role("button", name="Nach Update suchen").click()
+    section.get_by_text("Version 1.1.0 verfügbar.").wait_for()
+    section.get_by_role("button", name="Version 1.1.0 installieren").click()
+    # the job ends, the page waits for the new version and reloads
+    ui.locator("#own-version", has_text="Version 1.1.0").wait_for(timeout=15000)
+    assert setup.restarts == ["1.1.0"]
+    section.get_by_role("button", name="Version 1.0.0 wiederherstellen").wait_for()
+
+
+def test_self_update_when_newest(ui, setup):
+    setup.pip.installed = "1.1.0"
+    open_(ui)
+    ui.locator("#self").get_by_role("button", name="Nach Update suchen").click()
+    ui.locator("#self").get_by_text("Version 1.1.0 ist die neueste.").wait_for()
+
+
+def test_self_update_that_fails(ui, setup):
+    setup.pip.broken.add("1.1.0")
+    open_(ui)
+    section = ui.locator("#self")
+    section.get_by_role("button", name="Nach Update suchen").click()
+    section.get_by_role("button", name="Version 1.1.0 installieren").click()
+    job_finished(ui, "failed")
+    assert "Version 1.0.0 wurde wieder installiert." in section.locator(".problem").inner_text()
+    assert setup.restarts == []

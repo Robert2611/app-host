@@ -35,7 +35,18 @@ installs; set `CHROMIUM_PATH` to use another one.
 
 Python 3.13 only (the Python of Debian 13). Both packages take their version from
 git with setuptools-scm, so both wheels of a release carry the same version.
-A tag `v<x.y.z>` is a release.
+
+## Releases and installation
+
+- A tag `v<x.y.z>` pushed by a human runs `.github/workflows/release.yml`: both
+  wheels and `install.sh` (built by `deploy/build_install.py`, with the systemd
+  unit inside) go to the GitHub release.
+- On the VM: `sudo ./install.sh` installs or updates (see "Installation" in
+  `architecture.md`). After that the UI updates app-host itself
+  (`self_update.py`, `app-host-update` on the command line): pip into the running
+  venv, `--check-start`, exit and systemd restarts; on failure the previous
+  version's kept wheels go back in.
+- `install.sh` is checked by shellcheck and run for real in the "Install test" CI job.
 
 ## Conventions
 
@@ -88,7 +99,7 @@ not releasing: releases need a tag pushed by a human.
 - Secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`).
 - Settings → General → Pull Requests: "Allow auto-merge".
 - A ruleset (or branch protection) for `main`:
-  - require status checks: "Python tests", "Integration tests" and "Claude review"
+  - require status checks: "Python tests", "Integration tests", "Install test" and "Claude review"
     (add new CI jobs here when they are added to `ci.yml`)
   - require conversation resolution before merging
   - no required approvals: agents never approve, and the owner can't approve PRs
