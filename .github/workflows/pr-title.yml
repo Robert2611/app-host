@@ -1,0 +1,21 @@
+name: PR title
+# Pull requests are squash-merged with their title as the commit message,
+# and release-please computes the version from it. Runs again when the title
+# is edited, without running the rest of CI.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  title:
+    name: Commit messages
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+    - name: The title is a Conventional Commit
+      env:
+        PR_TITLE: ${{ github.event.pull_request.title }}
+      run: python ci/check_pr_title.py

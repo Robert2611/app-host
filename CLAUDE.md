@@ -17,7 +17,7 @@ Runs directly as a systemd service, not as a container, with a web UI on port 80
 - `client/app_host_client/schemas/`: JSON Schemas of `app.yaml` and `status.json`,
   the contract with the apps. The service depends on `app-host-client` and uses its
   code for both formats instead of keeping its own.
-- `ci/`: scripts the CI runs (`check_commits.py`); `deploy/`: `install.sh` and the systemd unit
+- `ci/`: scripts the CI runs (`check_pr_title.py`); `deploy/`: `install.sh` and the systemd unit
 - `tests/`: pytest suite for both packages; `tests/browser/` tests `warning.js` in
   Chromium; `tests/integration/` runs `tests/test-app` with real Docker
 
@@ -42,7 +42,7 @@ git with setuptools-scm, so both wheels of a release carry the same version.
 - **release-please** (`.github/workflows/release-please.yml`, config in
   `release-please-config.json`, last version in `.release-please-manifest.json`)
   keeps a release pull request open on `main`: the next version and
-  `CHANGELOG.md`, computed from the commits since the last release. Its branch
+  `CHANGELOG.md`, computed from the commits on `main` since the last release. Its branch
   isn't `claude/*`, so it never merges by itself: the owner merges it (also from
   the GitHub app) when a release is wanted. Agents never merge it.
 - Merging it creates the tag `v<x.y.z>` and the GitHub release. The tag runs
@@ -65,26 +65,29 @@ git with setuptools-scm, so both wheels of a release carry the same version.
 
 ## Commit messages and versions
 
-Every commit is a Conventional Commit, because release-please computes the next
-version from them. The CI job "Commit messages" checks the form of every commit
-in a PR; the review checks that the type fits the change.
+PRs are squash-merged: the PR title becomes the one commit on `main`, with no
+body. release-please computes the next version and the changelog from these
+commits, so **the PR title** is a Conventional Commit in English. The commits
+on the branch don't count (keep them tidy anyway). The CI job "Commit
+messages" (`.github/workflows/pr-title.yml`) checks the form of the title,
+again whenever it is edited; the review checks that the type fits the change.
 
 - `fix:` a bug fix → patch (0.3.1 → 0.3.2)
 - `feat:` new or changed behaviour a user or an app notices → minor (0.3.1 → 0.4.0)
-- `!` after the type (`feat!:`) or a `BREAKING CHANGE:` footer: something that
-  stops working without action → major; before 1.0 only minor
+- `!` after the type (`feat!:`): something that stops working without action
+  (a `BREAKING CHANGE:` footer doesn't survive the squash, so only `!` counts) → major; before 1.0 only minor
   (`bump-minor-pre-major`). Examples: a `format_version` apps can't read, a
   `config.json` older versions can't read, a removed setting or API route,
   `install.sh` needing new steps on an existing VM
+- one PR, one type: a PR that adds a feature and fixes a bug is a `feat:`;
+  if it breaks something, it gets the `!`
 - `perf:` and `revert:` appear in the changelog; `docs:`, `refactor:`,
   `test:`, `ci:`, `build:`, `chore:` and `style:` don't, and alone they make no
   release
 - an optional scope in lowercase: `fix(web): …`
 
-PRs are merged with a merge commit, so each commit counts, not the PR title. A
-wrong message is fixed on the branch before the merge: `git commit --amend` for
-the last commit, otherwise a non-interactive `git rebase` with reword, then
-`git push --force-with-lease`, only on your own `claude/*` branch.
+A wrong type is fixed by editing the PR title before the merge
+(`gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -f title=…`); no push is needed.
 
 ## Conventions
 
@@ -119,9 +122,9 @@ Pull requests from `claude/*` branches merge without a human review:
    - resolve the thread once it's handled, including nits
    - never skip or weaken a test to get green
    Each push starts the next review round.
-3. **Merging:** `.github/workflows/auto-merge.yml` turns on GitHub auto-merge for
-   `claude/*` PRs. GitHub merges once every required check is green and every
-   conversation is resolved. Agents never merge or approve.
+3. **Merging:** `.github/workflows/auto-merge.yml` turns on GitHub auto-merge
+   (squash) for `claude/*` PRs. GitHub merges once every required check is
+   green and every conversation is resolved. Agents never merge or approve.
 4. **Round limit:** after 3 rounds without passing, the review check stays red
    and the PR gets the label `needs-human`. A human then reviews and merges by
    hand.
@@ -130,13 +133,17 @@ Pull requests from `claude/*` branches merge without a human review:
    changes it gets a red check and `needs-human`, so a PR can never change its
    own reviewer.
 
-PRs from other branches get the review too, but are merged by hand. Merging is
+PRs from other branches get the review too, but are merged by hand. Only
+release-please's PR (branch `release-please--…`) skips the review: it changes
+nothing but `CHANGELOG.md` and the version. Merging is
 not releasing: a release needs the owner to merge the release PR (see
 "Releases and installation").
 
 **One-time setup (repository settings, done by the owner):**
 - Secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`).
-- Settings → General → Pull Requests: "Allow auto-merge".
+- Settings → General → Pull Requests: "Allow auto-merge"; only "Allow squash
+  merging", with "Pull request title" as the default commit message (merge
+  commits and rebase merging off).
 - A ruleset (or branch protection) for `main`:
   - require status checks: "Commit messages", "Python tests", "Integration tests", "Install test" and "Claude review"
     (add new CI jobs here when they are added to `ci.yml`)

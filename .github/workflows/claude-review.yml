@@ -23,8 +23,14 @@ env:
 jobs:
   review:
     name: Claude review
-    # never for forks: their code and text must not run with our token
-    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    # never for forks: their code and text must not run with our token.
+    # Not for release-please's PR either: it only changes CHANGELOG.md and the
+    # version, and each update on main would count as another round. A
+    # skipped job counts as passed for the required check.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      !startsWith(github.event.pull_request.head.ref, 'release-please--')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
