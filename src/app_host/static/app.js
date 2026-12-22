@@ -142,10 +142,16 @@ async function loadStatus() {
   try {
     const status = await api("GET", "/api/status");
     document.getElementById("own-version").textContent = status.version ? `Version ${status.version}` : "";
-    warning.replaceChildren(status.nas_mounted ? "" : el("div", {
-      class: "problem", role: "alert",
-      text: "Das NAS ist nicht eingebunden. Es werden keine Sicherungen angelegt.",
-    }));
+    warning.replaceChildren(
+      status.nas_mounted ? "" : el("div", {
+        class: "problem", role: "alert",
+        text: "Das NAS ist nicht eingebunden. Es werden keine Sicherungen angelegt.",
+      }),
+      status.nas_mounted && status.config_backup_error ? el("div", {
+        class: "problem", role: "alert",
+        text: `Sicherung der Konfiguration fehlgeschlagen: ${status.config_backup_error}`,
+      }) : "",
+    );
   } catch (error) {
     showError(warning, error);
   }
@@ -447,9 +453,10 @@ function renderRuleForm(container, details, name, reload) {
     try {
       await api("PUT", `/api/apps/${name}/settings`, { auto_update: details.auto_update, backup_override: override });
       details.backup_override = override;
-      message.replaceChildren(el("p", { class: "ok", text: "Gespeichert." }));
       await reload().catch(() => {});
+      // only now: "Gespeichert." and the rule shown must match
       current.textContent = currentText();
+      message.replaceChildren(el("p", { class: "ok", text: "Gespeichert." }));
     } catch (error) {
       showError(message, error);
     }

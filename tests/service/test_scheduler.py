@@ -86,3 +86,12 @@ def test_local_timezone(tmp_path):
     assert summer.astimezone(zone).utcoffset() == summer.astimezone(berlin).utcoffset()
     assert local_timezone(tmp_path / "missing") is UTC
 
+
+
+def test_minute_backs_up_the_config(paths, installed):  # noqa: F811
+    config, files = installed
+    files.status_dir.mkdir()
+    s = scheduler(paths, config, lambda: T0)
+    s.store.put_app_config("brau-app", config.apps["brau-app"])  # writes config.json
+    s.minute()
+    assert s.config_backup.last_file == "20261221T120000Z_config.json"

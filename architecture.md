@@ -66,6 +66,8 @@ Wie `app-host` die Anforderungen aus [`specification.md`](specification.md) umse
 ```
 
 - `config.json` ist alles, was nach einem Neuaufbau gebraucht wird. Es wird aufs NAS gesichert. Zugangsdaten stehen nicht darin.
+- Die Sicherung von `config.json` (`config_backup.py`) läuft im Minutentakt mit, schreibt aber höchstens einmal am Tag (Ortszeit der VM) und nur, wenn sich der Inhalt gegenüber der neuesten Kopie auf dem NAS geändert hat (Prüfsumme in `backups.log`). Es gelten dieselben Regeln wie für die Sicherungen der Apps: nur mit Markierungsdatei, nie überschreiben. Schlägt sie fehl, zeigt die Oberfläche oben eine Warnung, und nach 15 Minuten wird es erneut versucht.
+- Wie aus diesen Sicherungen wiederhergestellt wird, beschreibt `docs/restore.md`.
 - `secrets.env` wird **nicht** gesichert. Beim Neuaufbau trägt das Installationsskript die Zugangsdaten neu ein (aus dem Passwort-Manager).
 - `.env` einer App enthält die Zugangsdaten der App. Darum sichert `app-host` nur die Einstellungen ohne Zugangsdaten in `config.json`.
 - `state.json` hält pro App die Zeitpunkte der ersten und letzten ungesicherten Änderung, die zuletzt gesehene Änderungszeit und Größe der Datenbankdateien, die Prüfsumme der letzten Sicherung und den letzten Fehler. Damit läuft die Sicherungsregel nach einem Neustart weiter.

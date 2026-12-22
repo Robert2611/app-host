@@ -36,6 +36,7 @@ from .auth import check_login, origin_allowed
 from .backup import MARKER, backup_now, list_backups, verify_backup
 from .commands import CommandError
 from .config import AppConfig
+from .config_backup import ConfigBackup
 from .docker import Docker
 from .jobs import JobFailed, Jobs
 from .locks import LOCKS, AppLocks
@@ -75,6 +76,7 @@ class Services:
     locks: AppLocks = LOCKS
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     pull: bool = True  # False in tests: images are there already
+    config_backup: ConfigBackup | None = None  # shared with the scheduler
     self_updater: SelfUpdater | None = None  # None: from store.paths and http
     # after a self-update; systemd (Restart=always) starts the new version
     restart: Callable[[], None] | None = None
@@ -278,7 +280,8 @@ def create_app(services: Services) -> FastAPI:
 
     @app.get("/api/status")
     def status() -> dict:
-        return {"version": updater.installed(), "nas_mounted": nas_mounted()}
+        return {"version": updater.installed(), "nas_mounted": nas_mounted(),
+                "config_backup_error": s.config_backup.error if s.config_backup else None}
 
     @app.get("/api/apps")
     def apps() -> list[dict]:

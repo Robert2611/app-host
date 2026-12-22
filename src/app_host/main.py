@@ -21,6 +21,7 @@ import uvicorn
 from app_host_client import DescriptionError, load_description
 
 from .config import ConfigError
+from .config_backup import ConfigBackup
 from .credentials import SecretsError, load_secrets
 from .docker import DockerCli
 from .paths import Paths
@@ -42,9 +43,10 @@ def build(paths: Paths, port: int):
     http = httpx.Client()
     registry = Ghcr(http, secrets.ghcr_user, secrets.ghcr_token)
     docker = DockerCli()
+    config_backup = ConfigBackup(paths)
     services = Services(store=store, docker=docker, http=http, registry=registry,
-                        user=secrets.user, password_hash=secrets.password_hash)
-    scheduler = Scheduler(store, docker, http, registry, default_base_url(port))
+                        user=secrets.user, password_hash=secrets.password_hash, config_backup=config_backup)
+    scheduler = Scheduler(store, docker, http, registry, default_base_url(port), config_backup=config_backup)
     app = create_app(services)
 
     @contextlib.asynccontextmanager
