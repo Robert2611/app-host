@@ -44,3 +44,10 @@ def test_repr_hides_secrets():
 
 def test_parse_env_keeps_value_as_is():
     assert parse_env("A= x=y \n") == {"A": "x=y"}
+
+
+def test_user_name(paths):
+    write(paths, "APP_HOST_PASSWORD_HASH=h\n")
+    assert load_secrets(paths).user == "admin"
+    write(paths, "APP_HOST_PASSWORD_HASH=h\nAPP_HOST_USER=robert\n")
+    assert load_secrets(paths).user == "robert"

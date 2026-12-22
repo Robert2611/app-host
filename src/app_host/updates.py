@@ -128,6 +128,7 @@ def update_app(
     user: str | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     locks: AppLocks = LOCKS,
+    progress: Callable[[str], None] = lambda step: None,
 ) -> UpdateResult:
     """Back up, switch the app to the new version, start it and wait for its
     health check. values holds the new settings of the plan.
@@ -141,6 +142,7 @@ def update_app(
     app = plan.app
     info = plan.info
     paths = store.paths
+    progress("Warten auf andere Aktionen dieser App")
     with locks.hold(app):
         config = store.config
         if app not in config.apps:
@@ -157,6 +159,7 @@ def update_app(
         except (DescriptionError, OSError) as e:
             target, error = None, f"Sicherung vor dem Update fehlgeschlagen: {e}"
         if target is not None:
+            progress("Sicherung vor dem Update")
             app_state, outcome = run_backup(target, app_state, Reason.UPDATE, now(), docker)
             store.put_app_state(app, app_state)
             error = None if outcome.ok else f"Sicherung vor dem Update fehlgeschlagen: {outcome.error}"
@@ -185,6 +188,7 @@ def update_app(
         )
         new_config = store.put_app_config(app, new_app_config)
 
+        progress(f"Version {info.version} wird gestartet")
         try:
             lines.append(docker.compose_up(project).output)
         except CommandError as e:
@@ -194,6 +198,7 @@ def update_app(
             return _finish(store, app, new_config, app_state, files, lines, error)
 
         url = f"http://127.0.0.1:{app_config.port}{info.description.health_check_path}"
+        progress("Warten auf den Health-Check")
         healthy, message = wait_healthy(url, info.description.health_check_timeout, http)
         lines.append(("Gesund: " if healthy else "Nicht gesund: ") + message)
         error = None if healthy else f"Die neue Version {info.version} läuft, aber der Health-Check antwortet nicht."

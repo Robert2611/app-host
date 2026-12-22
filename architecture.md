@@ -207,6 +207,15 @@ Jede Minute schreibt `app-host` pro App `status/status.json`:
 Solange alles in Ordnung ist, zeigt sie nichts. Sonst eine rote Warnung mit dem Problem, der letzten erfolgreichen Sicherung und dem Link zu `app-host`; bei einer neueren Version einen blauen Hinweis. Alle Werte erscheinen nur als Text. Die Test-App (`tests/test-app`) ist das Beispiel.
 - Schema: `client/app_host_client/schemas/status.schema.json`.
 
+## Oberfläche
+
+- `web.py`: JSON-API unter `/api`, dazu dieselbe Seite `index.html` für `/`, `/add` und `/apps/<app>` (der Link aus der Statusdatei). `static/app.js` zeigt je nach Pfad die Übersicht, die Seite einer App oder „App aufnehmen“, ohne Framework und ohne Build-Schritt.
+- **Übersicht:** pro App läuft/gestoppt, installierte Version, neuere Version, letzte Sicherung, ob die Sicherungsregel der App oder eine eigene gilt, und alle Fehler in Rot. Fehlt das NAS, steht oben eine Warnung. Sie aktualisiert sich alle 15 Sekunden.
+- **Seite einer App:** Auswahl der Versionen (neueste vorausgewählt, ältere nur nach Rückfrage), automatisches Update an/aus, Sicherungsregel (Standard der App oder eigene), „Jetzt sichern“, Liste der Sicherungen mit „Prüfen“, Protokoll des letzten Updates. Braucht eine neue Version neue Einstellungen, fragt die Seite sie ab und startet das Update erneut.
+- **App aufnehmen:** Image eingeben, Versionen laden, Version wählen, dann Port und Einstellungen (geheime als Passwortfeld).
+- **Lange Aktionen** (`jobs.py`): Aufnehmen, Update, Sichern und das Laden eines Images laufen als Job in einem Hintergrundthread. Die Seite fragt den Job jede Sekunde ab und zeigt seine Schritte, das Ergebnis und die Ausgabe. Jobs liegen nur im Speicher; nach einem Neustart zeigt der Zustand der App das Ergebnis.
+- Einstellungen einer App (automatisches Update, Sicherungsregel) lassen sich nicht ändern, während für sie eine Aktion läuft (Antwort 409).
+
 ## Selbst-Update
 
 Nach dem Muster von BarBot4:
@@ -231,9 +240,10 @@ Nach dem Muster von BarBot4:
 
 # Sicherheit
 
-- **Basic Auth** für die gesamte Oberfläche und API. Der Passwort-Hash (scrypt) steht in `secrets.env`.
-- **CSRF:** Der Browser schickt Basic-Auth-Daten automatisch mit. Deshalb lehnt `app-host` jede ändernde Anfrage (POST, PUT, DELETE) ab, deren Header `Origin` nicht zur eigenen Adresse passt.
-- Werte aus Beschreibungsdateien, Image-Tags und Protokollen werden in der Oberfläche nur als Text ausgegeben, nie als HTML.
+- **Basic Auth** für die gesamte Oberfläche und API, auch die statischen Dateien. Benutzername (`APP_HOST_USER`, Standard `admin`) und Passwort-Hash (`APP_HOST_PASSWORD_HASH`, scrypt) stehen in `secrets.env`; `app-host-password` erzeugt den Hash für `install.sh`. Weil scrypt absichtlich langsam ist, merkt sich der Dienst einige bereits geprüfte Anmeldungen (als SHA-256 im Speicher).
+- **CSRF:** Der Browser schickt Basic-Auth-Daten automatisch mit. Deshalb lehnt `app-host` jede ändernde Anfrage (POST, PUT, PATCH, DELETE) ab, deren Header `Origin` fehlt oder nicht zur eigenen Adresse (`Host`) passt.
+- Werte aus Beschreibungsdateien, Image-Tags und Protokollen werden in der Oberfläche nur als Text ausgegeben, nie als HTML (`textContent`, kein `innerHTML`).
+- Eine Content-Security-Policy erlaubt nur Skripte und Stile von `app-host` selbst, kein Inline-Code, keine Einbettung in fremde Seiten.
 - Befehle an Docker werden als Argumentliste übergeben, nie als Shell-Zeichenkette.
 
 ---
@@ -242,7 +252,10 @@ Nach dem Muster von BarBot4:
 
 ```
 src/app_host/
-  main.py                FastAPI-App, Start, --check-start
+  main.py                Start: Oberfläche und Planer in einem Prozess, --check-start
+  web.py                 JSON-API und Auslieferung des Frontends
+  auth.py                Basic Auth (scrypt), Origin-Prüfung, app-host-password
+  jobs.py                lange Aktionen im Hintergrund mit Fortschritt
   scheduler.py           Planer
   store.py               Konfiguration und Zustand, gemeinsam für Planer und Oberfläche
   apps.py                Aufnehmen, Einstellungen
@@ -261,7 +274,7 @@ src/app_host/
   files.py               Dateien über temporäre Datei und Umbenennen schreiben
   paths.py               Verzeichnisse auf der VM (in Tests eigene)
   self_update.py
-  static/                Frontend
+  static/                Frontend (index.html, app.js, style.css)
 client/
   pyproject.toml         eigenes Wheel app-host-client, ohne FastAPI
   app_host_client/
