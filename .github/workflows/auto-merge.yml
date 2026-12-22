@@ -44,6 +44,14 @@ jobs:
         done
     - name: Enable auto-merge
       env:
-        GH_TOKEN: ${{ github.token }}
+        # GitHub merges in the name of whoever turned auto-merge on. A merge by
+        # the default GITHUB_TOKEN starts no workflows on main (no CI, no
+        # release PR), so the owner's token is used when it is there.
+        GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+        HAS_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN != '' }}
         PR_URL: ${{ github.event.pull_request.html_url }}
-      run: gh pr merge --auto --merge "$PR_URL"
+      run: |
+        if [ "$HAS_TOKEN" != true ]; then
+          echo "::warning::Secret RELEASE_PLEASE_TOKEN is missing: after the merge no workflow runs on main (see 'Releases and installation' in CLAUDE.md)"
+        fi
+        gh pr merge --auto --merge "$PR_URL"
