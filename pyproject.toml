@@ -15,7 +15,13 @@ dependencies = [
     "app-host-client",
     "pydantic>=2.6",
     "httpx>=0.27",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
 ]
+
+[project.scripts]
+app-host = "app_host.main:main"
+app-host-password = "app_host.auth:main"
 
 [project.optional-dependencies]
 # pip: the integration tests build the wheels of the test app image
@@ -24,6 +30,9 @@ dev = ["pytest", "build", "playwright", "pip"]
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["app_host", "app_host.*"]
+
+[tool.setuptools.package-data]
+app_host = ["static/*"]
 
 [tool.setuptools_scm]
 

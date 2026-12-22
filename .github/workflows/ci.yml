@@ -37,8 +37,9 @@ jobs:
       run: |
         python -m build --wheel --outdir dist .
         python -m build --wheel --outdir dist client
-        # the warning component must be inside the client wheel
+        # the frontend and the warning component must be inside the wheels
         python -c "import glob, sys, zipfile; names = zipfile.ZipFile(glob.glob('dist/app_host_client-*.whl')[0]).namelist(); sys.exit('app_host_client/static/warning.js' not in names)"
+        python -c "import glob, sys, zipfile; names = zipfile.ZipFile(glob.glob('dist/app_host-*.whl')[0]).namelist(); sys.exit(not {'app_host/static/index.html', 'app_host/static/app.js', 'app_host/static/style.css'} <= set(names))"
     - uses: actions/upload-artifact@v4
       with:
         name: wheels

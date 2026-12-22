@@ -344,3 +344,20 @@ def _backup_tick_app(store: Store, docker: Docker, now: datetime, local_tz: tzin
     if decision.mark_daily_run:
         app_state = with_changes(app_state, last_scheduled_run_at=now)
     return app_state
+
+
+def backup_now(store: Store, app: str, docker: Docker, now: Callable[[], datetime],
+               project_of: Callable[[str], ComposeProject], locks: AppLocks = LOCKS) -> BackupOutcome:
+    """Back up one app right away (button in the UI), whatever its rule says.
+    Waits for another action of the app to end."""
+    with locks.hold(app):
+        app_state = store.app_state(app)
+        try:
+            target = target_for(store.paths, store.config, app, project_of(app))
+        except (DescriptionError, OSError) as e:
+            message = f"Die Beschreibungsdatei ist nicht lesbar: {e}"
+            store.put_app_state(app, with_changes(app_state, last_error=message, last_error_at=now()))
+            return BackupOutcome("failed", error=message)
+        app_state, outcome = run_backup(target, app_state, Reason.MANUAL, now(), docker)
+        store.put_app_state(app, app_state)
+        return outcome

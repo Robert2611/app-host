@@ -1,0 +1,32 @@
+:root { --red: #c62828; --red-bg: #fdecea; --green: #2e7d32; --blue-bg: #e8f0fe; --border: #d0d4da; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; color: #1d232b; background: #f6f7f9; }
+header { display: flex; gap: 1em; align-items: baseline; padding: 0.8em 1.5em; background: #1d2b3a; color: white; }
+header a { color: white; text-decoration: none; }
+.brand { font-weight: bold; font-size: 1.2em; }
+main { max-width: 70em; margin: 0 auto; padding: 1em 1.5em 3em; }
+h1 { font-size: 1.5em; margin: 0.5em 0; }
+h2 { font-size: 1.15em; margin: 1.5em 0 0.5em; }
+section { background: white; border: 1px solid var(--border); border-radius: 6px; padding: 0.5em 1em 1em; margin: 1em 0; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.4em 0.6em; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-weight: 600; font-size: 0.9em; color: #4a5563; }
+.muted { color: #6b7480; }
+header .muted { color: #b8c2cc; }
+.problem { background: var(--red-bg); border: 2px solid var(--red); color: #5f1111; border-radius: 6px; padding: 0.5em 0.8em; margin: 0.4em 0; }
+.problems-inline { color: var(--red); font-weight: 600; margin: 0; padding-left: 1.1em; }
+.ok { color: var(--green); font-weight: 600; }
+.bad { color: var(--red); font-weight: 600; }
+.badge { display: inline-block; background: var(--blue-bg); border: 1px solid #5b7fc7; border-radius: 4px; padding: 0 0.4em; font-size: 0.85em; }
+.hint { background: var(--blue-bg); border: 1px solid #5b7fc7; border-radius: 6px; padding: 0.5em 0.8em; margin: 0.4em 0; }
+#global-warning .problem { max-width: 70em; margin: 0.8em auto; }
+button { font: inherit; padding: 0.35em 0.9em; border: 1px solid #5b6b7d; border-radius: 4px; background: #eef1f4; cursor: pointer; }
+button.primary { background: #1d4f91; color: white; border-color: #1d4f91; }
+button:disabled { opacity: 0.5; cursor: default; }
+input, select { font: inherit; padding: 0.3em 0.4em; }
+label { display: block; margin: 0.5em 0 0.2em; }
+.row { display: flex; gap: 0.6em; align-items: center; flex-wrap: wrap; margin: 0.5em 0; }
+.row label { display: inline; margin: 0; }
+pre { background: #1d232b; color: #e6e9ee; padding: 0.8em; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; max-height: 30em; }
+.job { border: 1px solid var(--border); border-radius: 6px; padding: 0.5em 0.8em; margin: 0.6em 0; background: #fbfcfd; }
+.job ol { margin: 0.3em 0; }

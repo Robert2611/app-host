@@ -167,6 +167,7 @@ def add_app(
     user: str | None = None,
     port_free: Callable[[int], bool] = port_is_free,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    progress: Callable[[str], None] = lambda step: None,
 ) -> AddResult:
     """Lay out the folders, start the app, wait for its health check and
     enter it in config.json.
@@ -195,6 +196,7 @@ def add_app(
     write_atomic(files.env_file, env_file_text(info, files, port, values, user).encode("utf-8"), mode=0o600)
 
     project = compose_project(description.name, files)
+    progress("App wird gestartet")
     try:
         result = docker.compose_up(project)
         log.append(result.output)
@@ -208,6 +210,7 @@ def add_app(
         raise AddAppError(f"Die App „{description.title}“ ließ sich nicht starten.", e.result.output) from e
 
     url = f"http://127.0.0.1:{port}{description.health_check_path}"
+    progress("Warten auf den Health-Check")
     healthy, message = wait_healthy(url, description.health_check_timeout, http)
     log.append(("Gesund: " if healthy else "Nicht gesund: ") + message)
 

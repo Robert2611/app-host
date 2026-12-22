@@ -9,7 +9,9 @@ from dataclasses import dataclass, field
 
 from .paths import Paths
 
+USER = "APP_HOST_USER"
 PASSWORD_HASH = "APP_HOST_PASSWORD_HASH"
+DEFAULT_USER = "admin"
 GHCR_USER = "GHCR_USER"
 GHCR_TOKEN = "GHCR_TOKEN"
 
@@ -21,6 +23,7 @@ class SecretsError(Exception):
 @dataclass(frozen=True)
 class Secrets:
     password_hash: str = field(repr=False)
+    user: str = DEFAULT_USER  # user name of the UI
     ghcr_user: str | None = None
     ghcr_token: str | None = field(default=None, repr=False)
 
@@ -57,6 +60,7 @@ def load_secrets(paths: Paths) -> Secrets:
         raise SecretsError(f"{path} has no {PASSWORD_HASH}; run install.sh")
     return Secrets(
         password_hash=values[PASSWORD_HASH],
+        user=values.get(USER) or DEFAULT_USER,
         ghcr_user=values.get(GHCR_USER) or None,
         ghcr_token=values.get(GHCR_TOKEN) or None,
     )

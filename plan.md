@@ -87,12 +87,12 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 9. Oberfläche
 
-- [ ] Basic Auth mit Passwort-Hash, Prüfung des `Origin`-Headers bei ändernden Anfragen
-- [ ] Übersicht: läuft, Version, neuere Version, letzte Sicherung, letzter Fehler; Fehler deutlich sichtbar
-- [ ] Pro App: Auswahlliste der Versionen mit Installieren-Knopf, automatisches Update ein/aus, Sicherungsregel (Standard der App oder eigene), Sichern per Knopf, Sicherungen prüfen, Protokoll des letzten Updates
-- [ ] App aufnehmen mit Abfrage der Einstellungen
-- [ ] Fortschritt langer Aktionen
-- [ ] Werte nur als Text ausgeben, nie als HTML
+- [x] Basic Auth mit Passwort-Hash, Prüfung des `Origin`-Headers bei ändernden Anfragen
+- [x] Übersicht: läuft, Version, neuere Version, letzte Sicherung, letzter Fehler; Fehler deutlich sichtbar
+- [x] Pro App: Auswahlliste der Versionen mit Installieren-Knopf, automatisches Update ein/aus, Sicherungsregel (Standard der App oder eigene), Sichern per Knopf, Sicherungen prüfen, Protokoll des letzten Updates
+- [x] App aufnehmen mit Abfrage der Einstellungen
+- [x] Fortschritt langer Aktionen
+- [x] Werte nur als Text ausgeben, nie als HTML
 
 **Fertig, wenn:** alle Funktionen aus Spezifikation §1–§5 in der Oberfläche bedienbar sind, durch Browser-Tests abgedeckt.
 
