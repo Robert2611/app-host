@@ -162,12 +162,21 @@ if [ "$write_secrets" = yes ]; then
 fi
 
 say "NAS"
-if [ "$reconfigure" = yes ] || ! grep -qF "$FSTAB_MARK" /etc/fstab; then
+# the entry is the line after a line that is exactly the mark; mount only
+# takes "#" at the start of a line as a comment
+fstab_without_entry() {
+    awk -v mark="$FSTAB_MARK" -v dir="$NAS_DIR" '
+        $0 == mark { skip = 1; next }
+        skip { skip = 0; if ($2 == dir) next }
+        index($0, mark) || $2 == dir { next }   # also the invalid line of 0.2.0
+        { print }' /etc/fstab
+}
+if [ "$reconfigure" = yes ] || ! grep -qxF "$FSTAB_MARK" /etc/fstab; then
     ask NAS_SHARE "NAS-Freigabe (//host/freigabe, oder none für keine Sicherungen)" "none"
     if [ "$NAS_SHARE" = none ]; then
-        if grep -qF "$FSTAB_MARK" /etc/fstab; then
+        if grep -qF "$FSTAB_MARK" /etc/fstab; then  # also the invalid line of 0.2.0
             mountpoint -q "$NAS_DIR" && umount "$NAS_DIR" || true
-            grep -vF "$FSTAB_MARK" /etc/fstab > /etc/fstab.app-host.tmp || true
+            fstab_without_entry > /etc/fstab.app-host.tmp
             mv /etc/fstab.app-host.tmp /etc/fstab
             rm -f "$NAS_CREDENTIALS"
             systemctl daemon-reload
@@ -182,9 +191,14 @@ if [ "$reconfigure" = yes ] || ! grep -qF "$FSTAB_MARK" /etc/fstab; then
         printf 'username=%s\npassword=%s\n' "$NAS_USER" "$NAS_PASSWORD" > "$NAS_CREDENTIALS"
         install -d -m 0755 "$NAS_DIR"
         uid="$(id -u "$SERVICE_USER")" gid="$(id -g "$SERVICE_USER")"
-        grep -vF "$FSTAB_MARK" /etc/fstab > /etc/fstab.app-host.tmp || true
-        printf '%s %s cifs credentials=%s,uid=%s,gid=%s,file_mode=0640,dir_mode=0750,_netdev,nofail,x-systemd.automount %s\n' \
-            "$NAS_SHARE" "$NAS_DIR" "$NAS_CREDENTIALS" "$uid" "$gid" "$FSTAB_MARK" >> /etc/fstab.app-host.tmp
+        fstab_without_entry > /etc/fstab.app-host.tmp
+        printf '%s\n%s %s cifs credentials=%s,uid=%s,gid=%s,file_mode=0640,dir_mode=0750,_netdev,nofail,x-systemd.automount 0 0\n' \
+            "$FSTAB_MARK" "$NAS_SHARE" "$NAS_DIR" "$NAS_CREDENTIALS" "$uid" "$gid" >> /etc/fstab.app-host.tmp
+        # only parse errors: other entries of the VM may have their own complaints
+        if grep -q 'parse error at line' <<<"$(findmnt --verify --tab-file /etc/fstab.app-host.tmp 2>&1 || true)"; then
+            rm -f /etc/fstab.app-host.tmp
+            fail "die neue Zeile für /etc/fstab ist ungültig; /etc/fstab bleibt unverändert"
+        fi
         mv /etc/fstab.app-host.tmp /etc/fstab
         systemctl daemon-reload
         mountpoint -q "$NAS_DIR" && umount "$NAS_DIR" || true

@@ -121,6 +121,37 @@ jobs:
       run: |
         sudo env APP_HOST_PYTHON="$(which python)" deploy/install.sh --wheels wheels-0.0.1 </dev/null
         test "$(curl -sf -u admin:geheim123 http://127.0.0.1:8090/api/status | jq -r .version)" = 0.0.1
+    - name: NAS on a local Samba share (fstab entry, mount, marker)
+      run: |
+        sudo apt-get install -y -q samba cifs-utils >/dev/null
+        sudo useradd -M -s /usr/sbin/nologin nasuser
+        printf 'nasgeheim1\nnasgeheim1\n' | sudo smbpasswd -a -s nasuser
+        sudo install -d -o nasuser -m 0770 /srv/nas
+        printf '[backup]\npath = /srv/nas\nread only = no\nvalid users = nasuser\n' | sudo tee -a /etc/samba/smb.conf >/dev/null
+        sudo systemctl restart smbd
+        # the invalid line 0.2.0 wrote (mark at the end): it must be replaced
+        echo '//old/share /mnt/app-backup cifs credentials=/x,_netdev,nofail # app-host NAS' | sudo tee -a /etc/fstab
+        settings="APP_HOST_USER=admin APP_HOST_PASSWORD=geheim123 APP_HOST_PORT=8090 GHCR_USER=none"
+        # shellcheck disable=SC2086
+        sudo env APP_HOST_PYTHON="$(which python)" $settings NAS_SHARE=//127.0.0.1/backup NAS_USER=nasuser \
+          NAS_PASSWORD=nasgeheim1 deploy/install.sh --reconfigure --wheels wheels-0.0.1 </dev/null
+        cat /etc/fstab
+        ! sudo findmnt --verify 2>&1 | grep 'parse error'
+        test "$(grep -c '/mnt/app-backup' /etc/fstab)" = 1
+        mountpoint -q /mnt/app-backup
+        sudo -u app-host test -w /mnt/app-backup/.nas-marker
+        sleep 3
+        test "$(curl -sf -u admin:geheim123 http://127.0.0.1:8090/api/status | jq -r .nas_mounted)" = true
+        # again without --reconfigure: the entry stays as it is
+        sudo env APP_HOST_PYTHON="$(which python)" deploy/install.sh --wheels wheels-0.0.1 </dev/null
+        test "$(grep -c '/mnt/app-backup' /etc/fstab)" = 1
+        mountpoint -q /mnt/app-backup
+        # and without NAS: the entry and the mount are gone
+        # shellcheck disable=SC2086
+        sudo env APP_HOST_PYTHON="$(which python)" $settings NAS_SHARE=none \
+          deploy/install.sh --reconfigure --wheels wheels-0.0.1 </dev/null
+        ! grep -q 'app-host' /etc/fstab
+        ! mountpoint -q /mnt/app-backup
     - name: Service log
       if: always()
       run: sudo journalctl -u app-host --no-pager -n 200
