@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app_host.backup import MARKER
 from app_host.config import load_config
+from app_host.config_backup import ConfigBackup
 from app_host.state import AppState
 from app_host.web import create_app, format_duration, restart_when_idle
 
@@ -341,3 +342,9 @@ def test_restart_waits_until_no_app_is_busy(setup):
     thread.join(2)
     with locks.try_hold("brau-app") as held:
         assert not held  # nothing starts before the process is gone
+
+
+def test_status_shows_a_failed_config_backup(client, setup):
+    assert client.get("/api/status").json()["config_backup_error"] is None
+    setup.services.config_backup = ConfigBackup(setup.paths, error="Die Konfiguration ließ sich nicht aufs NAS schreiben: Permission denied")
+    assert client.get("/api/status").json()["config_backup_error"].startswith("Die Konfiguration")

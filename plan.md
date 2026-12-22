@@ -110,8 +110,8 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 
 ## 11. Konfiguration sichern und Wiederherstellen
 
-- [ ] Tägliche Sicherung von `config.json` aufs NAS, wenn sie sich geändert hat
-- [ ] `docs/restore.md`: Schritt-für-Schritt-Anleitung für Neuaufbau und kaputte Datenbank; aktuelle Datenbank wird beiseitegelegt
+- [x] Tägliche Sicherung von `config.json` aufs NAS, wenn sie sich geändert hat
+- [x] `docs/restore.md`: Schritt-für-Schritt-Anleitung für Neuaufbau und kaputte Datenbank; aktuelle Datenbank wird beiseitegelegt
 - [ ] Anleitung einmal auf einer frischen VM durchgespielt (von Hand)
 
 **Fertig, wenn:** die Brau-App nach der Anleitung auf einer frischen VM mit ihren Daten vom NAS wieder läuft.

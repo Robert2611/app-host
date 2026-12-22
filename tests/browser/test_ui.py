@@ -18,6 +18,7 @@ from service.web_setup import (
 
 from app_host.backup import MARKER
 from app_host.config import load_config
+from app_host.config_backup import ConfigBackup
 from app_host.paths import Paths
 from app_host.state import AppState
 from app_host.web import create_app
@@ -300,3 +301,12 @@ def test_self_update_that_fails(ui, setup):
     job_finished(ui, "failed")
     assert "Version 1.0.0 wurde wieder installiert." in section.locator(".problem").inner_text()
     assert setup.restarts == []
+
+
+def test_failed_config_backup_is_shown(ui, setup):
+    setup.services.config_backup = ConfigBackup(setup.paths, error="Die Konfiguration ließ sich nicht aufs NAS schreiben: Permission denied")
+    open_(ui)
+    alert = ui.locator("#global-warning [role=alert]")
+    alert.wait_for()
+    assert alert.inner_text() == ("Sicherung der Konfiguration fehlgeschlagen: "
+                                  "Die Konfiguration ließ sich nicht aufs NAS schreiben: Permission denied")
