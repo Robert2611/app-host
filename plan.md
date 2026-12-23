@@ -113,6 +113,7 @@ Die Schnittstelle zu den Apps (Schritt 2) kommt früh, damit die Brau-App parall
 - [x] Tägliche Sicherung von `config.json` aufs NAS, wenn sie sich geändert hat
 - [x] `docs/restore.md`: Schritt-für-Schritt-Anleitung für Neuaufbau und kaputte Datenbank; aktuelle Datenbank wird beiseitegelegt
 - [ ] Anleitung einmal auf einer frischen VM durchgespielt (von Hand)
+  - Teilweise erledigt durch den Umzug der Finanzprognose (Schritt 12): Datenbank vorher in den Datenordner legen, App aufnehmen und prüfen hat auf der VM geklappt. Noch nicht durchgespielt: Teil A (Neuaufbau mit `config.json` vom NAS) und Teil B (kaputte Datenbank aus einer Sicherung zurückspielen).
 
 **Fertig, wenn:** die Brau-App nach der Anleitung auf einer frischen VM mit ihren Daten vom NAS wieder läuft.
 
@@ -124,20 +125,20 @@ Die Finanzprognose läuft schon auf derselben VM, mit eigener Sicherung, eigenem
 
 Im Repository `finanzprognose` (eigene CI, eigenes Review):
 
-- [ ] `/app-host/app.yaml` und `/app-host/compose.yml` im Image: Datenbank `finanzen.sqlite`, Health-Check `/healthz`, Sicherung täglich um 03:00, Einstellungen für Benutzer und Passwort (geheim)
-- [ ] Der Login-Benutzer heißt nicht mehr `APP_USER`: Diesen Namen setzt `app-host` für den Benutzer, unter dem der Container läuft
-- [ ] Datenbank in `APP_DATA_DIR`; der Container läuft als Benutzer `app-host`, nicht als root
-- [ ] Warnung aus dem Client-Wheel in der Oberfläche; `app.yaml` wird in der CI geprüft
-- [ ] Entfernt, weil `app-host` es übernimmt: eigene Sicherung samt Zeitplan und Prüfung, eigener Updater mit systemd-Units, `install.sh`, `update.sh`
-- [ ] Export-Befehl, falls die App einen lesbaren Export hat
-- [ ] Release der neuen Version auf ghcr.io
+- [x] `/app-host/app.yaml` und `/app-host/compose.yml` im Image: Datenbank `finanzen.sqlite`, Health-Check `/healthz`, Sicherung täglich um 03:00, Einstellungen für Benutzer und Passwort (geheim)
+- [x] Der Login-Benutzer heißt nicht mehr `APP_USER`: Diesen Namen setzt `app-host` für den Benutzer, unter dem der Container läuft
+- [x] Datenbank in `APP_DATA_DIR`; der Container läuft als Benutzer `app-host`, nicht als root
+- [x] Warnung aus dem Client-Wheel in der Oberfläche; `app.yaml` wird in der CI geprüft
+- [x] Entfernt, weil `app-host` es übernimmt: eigene Sicherung samt Zeitplan und Prüfung, eigener Updater mit systemd-Units, `install.sh`, `update.sh`
+- [x] Export-Befehl, falls die App einen lesbaren Export hat
+- [x] Release der neuen Version auf ghcr.io
 
 Auf der VM (von Hand, nach einer Anleitung `docs/migrate-finanzprognose.md` im Repository `finanzprognose`):
 
-- [ ] letzte Sicherung mit der alten Version, Prüfsumme notiert
-- [ ] alte Installation gestoppt (`docker compose down`, Update-Timer und Path-Unit abgeschaltet); vorher ist der Compose-Projektname `finanzprognose` belegt
-- [ ] `finanzen.sqlite` als Benutzer `app-host` in den Datenordner der App gelegt, Prüfsumme verglichen
-- [ ] neue Version in `app-host` aufgenommen, Port 8080
+- [x] letzte Sicherung mit der alten Version, Prüfsumme notiert
+- [x] alte Installation gestoppt (`docker compose down`, Update-Timer und Path-Unit abgeschaltet); vorher ist der Compose-Projektname `finanzprognose` belegt
+- [x] `finanzen.sqlite` als Benutzer `app-host` in den Datenordner der App gelegt, Prüfsumme verglichen
+- [x] neue Version in `app-host` aufgenommen, Port 8080
 - [ ] alte Dateien unter `/opt/finanzprognose` und die alte fstab-Zeile erst nach einigen Tagen entfernt
 
 **Fertig, wenn:** die Finanzprognose unter `app-host` auf Port 8080 mit allen bisherigen Daten läuft, ihre erste Sicherung unter `/mnt/app-backup/finanzprognose/` liegt und die Oberfläche von `app-host` keinen Fehler zeigt. Dieser Umzug zählt auch als Durchlauf von `docs/restore.md` aus Schritt 11 (Datenbank einspielen, App aufnehmen, prüfen).
